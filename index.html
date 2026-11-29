@@ -191,6 +191,7 @@
     <b>Add one day</b>
     <p class="muted">Pick a date. If that day is already saved, its numbers appear so you can correct them. You can also change any day later in Records.</p>
     <label>Date<br><input type="date" id="fDate"></label>
+    <b style="display:block;margin-top:8px">Income <span class="muted">(money received today)</span></b>
     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px;max-width:560px">
     <label>Cash<br><input type="number" id="fCash" min="0" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
     <label>GCash<br><input type="number" id="fGcash" min="0" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
@@ -207,7 +208,7 @@
     <label>Salary paid today<br><input type="text" id="fx_salary" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
     <p class="muted" style="margin:4px 0 0">Recorded only. The weekly salary is already subtracted from your net.</p>
     </div>
-    <div style="margin-top:12px"><b>Written sales or receipt (optional, image or PDF, at most 5 MB together)</b>
+    <div style="margin-top:12px"><b>Files (optional, image or PDF, at most 5 MB together)</b>
       <div class="drop" id="drop" tabindex="0">Drop files here, click here and press Ctrl+V to paste an image, or <button type="button" id="btnPick">Choose files</button></div>
       <input type="file" id="dayFiles" accept="image/*,.pdf" multiple class="hidden">
       <div id="fileList"></div>
@@ -872,6 +873,7 @@ let pending = [], fileWarn = "";
 // small preview of a file; clicking it opens the viewer. src is a saved-file url or a blob url.
 const thumb = (src, type) => type.startsWith("image/") ? `<img class="th" src="${src}" data-view="${src}" data-vtype="${esc(type)}" alt="">` : `<span class="th pdf" data-view="${src}" data-vtype="${esc(type)}">PDF</span>`;
 const blobUrl = f => f.u || (f.u = URL.createObjectURL(f));
+const kindName = k => k === "expense" ? "Expenses" : "Income";
 const sizeMB = n => (n / 1048576).toFixed(2) + " MB";
 function addPending(list) {
   fileWarn = "";
@@ -882,7 +884,7 @@ function addPending(list) {
 `; continue; }
     if (pending.reduce((a, x) => a + x.size, 0) + f.size > MAXB) { fileWarn += `${f.name} is too big: the limit is 5 MB for all files together.
 `; continue; }
-    pending.push(f);
+    f.kind = "income"; pending.push(f);
   }
   renderFiles();
 }
@@ -892,13 +894,13 @@ async function renderFiles() {
   if (day) try { saved = (await (await api("GET", "/api/files/" + day)).json()).files; } catch (e) {}
   if ($("fDate").value !== day) return;
   $("fileList").innerHTML = (fileWarn ? `<div class="msg warn">${esc(fileWarn.trim())}</div>` : "") +
-    pending.map((f, i) => `<div class="fi">${thumb(blobUrl(f), f.type)}<span>${esc(f.name || "pasted image")} (${sizeMB(f.size)}, not saved yet)</span> <button type="button" data-unpend="${i}">Remove</button></div>`).join("") +
-    saved.map(f => `<div class="fi">${thumb("/api/file/" + f.id, f.type)}<span>${esc(f.name)}</span> <button type="button" data-fdel="${f.id}">Delete</button></div>`).join("");
+    pending.map((f, i) => `<div class="fi">${thumb(blobUrl(f), f.type)}<span>${esc(f.name || "pasted image")} (${sizeMB(f.size)}, not saved yet)</span> <select data-pkind="${i}"><option value="income"${f.kind !== "expense" ? " selected" : ""}>Income</option><option value="expense"${f.kind === "expense" ? " selected" : ""}>Expenses</option></select> <button type="button" data-unpend="${i}">Remove</button></div>`).join("") +
+    saved.map(f => `<div class="fi">${thumb("/api/file/" + f.id, f.type)}<span>${esc(f.name)} (${kindName(f.kind)})</span> <button type="button" data-fdel="${f.id}">Delete</button></div>`).join("");
 }
 async function uploadOne(day, f) {
   const id = crypto.randomUUID().replace(/-/g, ""), data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(",")[1]); fr.readAsDataURL(f); });
   for (let p = 0; p * PART < data.length; p++)
-    await api("PUT", `/api/files/${day}/${id}/${p}?name=${encodeURIComponent(f.name || "pasted-image.png")}&type=${encodeURIComponent(f.type)}`, data.slice(p * PART, (p + 1) * PART));
+    await api("PUT", `/api/files/${day}/${id}/${p}?name=${encodeURIComponent(f.name || "pasted-image.png")}&type=${encodeURIComponent(f.type)}&kind=${f.kind || "income"}`, data.slice(p * PART, (p + 1) * PART));
 }
 async function uploadPending() {
   const day = $("fDate").value, files = pending; pending = []; fileWarn = "";
@@ -913,6 +915,7 @@ $("drop").onpaste = e => addPending([...e.clipboardData.files]);
 $("drop").ondragover = e => { e.preventDefault(); $("drop").classList.add("over"); };
 $("drop").ondragleave = () => $("drop").classList.remove("over");
 $("drop").ondrop = e => { e.preventDefault(); $("drop").classList.remove("over"); addPending([...e.dataTransfer.files]); };
+$("fileList").onchange = e => { if (e.target.dataset.pkind !== undefined) pending[+e.target.dataset.pkind].kind = e.target.value; };
 $("fileList").onclick = async e => {
   const d = e.target.dataset;
   if (d.unpend !== undefined) { pending.splice(+d.unpend, 1); renderFiles(); }
@@ -938,7 +941,7 @@ document.body.appendChild(rm);
 let rmDay = "", rmFiles = [], rmWarn = "";
 function rmRender() {
   $("rmList").innerHTML = (rmWarn ? `<div class="msg warn">${esc(rmWarn.trim())}</div>` : "") +
-    rmFiles.map((f, i) => `<div class="fi">${thumb(blobUrl(f), f.type)}<span>${esc(f.name || "pasted image")} (${sizeMB(f.size)})</span> <button type="button" data-rmx="${i}">Remove</button></div>`).join("");
+    rmFiles.map((f, i) => `<div class="fi">${thumb(blobUrl(f), f.type)}<span>${esc(f.name || "pasted image")} (${sizeMB(f.size)})</span> <select data-rkind="${i}"><option value="income"${f.kind !== "expense" ? " selected" : ""}>Income</option><option value="expense"${f.kind === "expense" ? " selected" : ""}>Expenses</option></select> <button type="button" data-rmx="${i}">Remove</button></div>`).join("");
 }
 function rmAdd(list) {
   rmWarn = "";
@@ -949,7 +952,7 @@ function rmAdd(list) {
 `;
     else if (rmFiles.reduce((a, x) => a + x.size, 0) + f.size > MAXB) rmWarn += `${f.name} is too big: the limit is 5 MB for all files together.
 `;
-    else rmFiles.push(f);
+    else { f.kind = "income"; rmFiles.push(f); }
   }
   rmRender();
 }
@@ -960,6 +963,7 @@ $("rmDrop").onpaste = e => rmAdd([...e.clipboardData.files]);
 $("rmDrop").ondragover = e => { e.preventDefault(); $("rmDrop").classList.add("over"); };
 $("rmDrop").ondragleave = () => $("rmDrop").classList.remove("over");
 $("rmDrop").ondrop = e => { e.preventDefault(); $("rmDrop").classList.remove("over"); rmAdd([...e.dataTransfer.files]); };
+$("rmList").onchange = e => { if (e.target.dataset.rkind !== undefined) rmFiles[+e.target.dataset.rkind].kind = e.target.value; };
 $("rmList").onclick = e => { if (e.target.dataset.rmx !== undefined) { rmFiles.splice(+e.target.dataset.rmx, 1); rmRender(); } };
 $("rmClose").onclick = () => rm.close();
 $("rmUpload").onclick = async () => {
@@ -1010,11 +1014,16 @@ vw.addEventListener("click", e => { // a click outside the box: back to the gall
 let vwDay = "";
 function showFiles(d) {
   vwDay = d; vwList = recFiles[d] || []; vwOne = false;
-  vw.innerHTML = `<div class="gal">` + (recFiles[d] || []).map(f => `<div class="fi">${thumb("/api/file/" + f.id, f.type)}<span>${esc(f.name)}</span><button type="button" class="danger" data-fdel="${f.id}">Delete</button></div>`).join("") + `</div>` +
+  vw.innerHTML = `<div class="gal">` + (recFiles[d] || []).map(f => `<div class="fi">${thumb("/api/file/" + f.id, f.type)}<span>${esc(f.name)}</span><select data-fkind="${f.id}"><option value="income"${f.kind !== "expense" ? " selected" : ""}>Income</option><option value="expense"${f.kind === "expense" ? " selected" : ""}>Expenses</option></select><button type="button" class="danger" data-fdel="${f.id}">Delete</button></div>`).join("") + `</div>` +
     `<p><button type="button" id="vwClose">Close</button></p>`;
   vw.querySelector("#vwClose").onclick = () => vw.close();
   if (!vw.open) vw.showModal();
 }
+vw.addEventListener("change", async e => {
+  const id = e.target.dataset.fkind; if (!id) return;
+  try { await api("PUT", `/api/file/${id}?kind=${e.target.value}`); vwList.find(f => f.id === id).kind = e.target.value; }
+  catch (x) { alert("Could not change the type."); showFiles(vwDay); }
+});
 vw.addEventListener("click", async e => {
   const id = e.target.dataset.fdel;
   if (!id || !confirm("Delete this file?")) return;
