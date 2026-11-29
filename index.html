@@ -67,9 +67,9 @@
   .bar i, .col i { display:block; background:var(--acc); border-radius:5px; }
   .bar i { height:100%; }
   .cols { display:flex; align-items:flex-end; gap:3px; height:150px; overflow-x:auto; }
-  .col { flex:1; min-width:16px; height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; }
+  .col { flex:1; min-width:26px; height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; }
   .col i { width:100%; border-radius:4px 4px 0 0; }
-  .col small { font-size:10px; color:var(--muted); }
+  .col small { font-size:10px; color:var(--muted); text-align:center; line-height:1.2; }
   .split { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; align-items:start; }
   .side { max-height:85vh; overflow:auto; position:sticky; top:8px; }
   .side table { font-size:13px; } .side tr[data-d] { cursor:pointer; } .side tr[data-d]:hover td { background:#101d2a; } .side tr.new td { background:#0e2a24; }
@@ -736,6 +736,10 @@ function renderDash() {
   const pct = v => T.sales ? Math.round(v / T.sales * 100) : 0;
   const ws = c.weeks.map(w => [w.label, w.cash + w.gcash + w.bank]);
   const mx = Math.max(0, ...c.dayNums.map(ds));
+  const WD = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"], wd = d => new Date(p.y, p.mo, d).getDay();
+  const wt = WD.map(() => ({ s: 0, n: 0 }));
+  c.dayNums.forEach(d => { wt[wd(d)].s += ds(d); wt[wd(d)].n++; });
+  const bw = wt.reduce((b, x, i) => x.n && x.s / x.n > b.a ? { i, a: x.s / x.n } : b, { i: -1, a: -1 });
   const warn = warnList(current).length;
   const keys = Object.keys(state.months).sort();
   let h = `<div class="kick">MONTH OVERVIEW</div><h2 class="hello">${MONFULL[p.mo]} ${p.y}</h2><p class="muted">Your sales at a glance. Amounts in PHP.</p>` +
@@ -745,11 +749,12 @@ function renderDash() {
     tile("Net before abono", fmt(T.net), "Sales - expenses - salary", T.net < 0 ? "neg" : "", T.net < 0 ? "bad" : "") + tile("Owner contributions (abono)", fmt(T.abono), "Money the owners added") + `</div>` +
     `<div class="sec">Days</div><div class="tiles">` +
     tile("Days recorded", n, "Days with notes") + tile("Average per day", n ? fmt(Math.round(T.sales / n)) : "-", "Sales / days recorded") +
-    tile("Best day", best.d ? `${MON[p.mo]} ${best.d}: ${fmt(best.s)}` : "-", "Highest sales") + `</div><div style="height:14px"></div>` +
+    tile("Best day", best.d ? `${WD[wd(best.d)]}, ${MON[p.mo]} ${best.d}: ${fmt(best.s)}` : "-", "Highest sales") +
+    tile("Best weekday", bw.i < 0 ? "-" : `${WD[bw.i]}: ${fmt(Math.round(bw.a))}`, "Highest average sales") + `</div><div style="height:14px"></div>` +
     `<div class="card"><b>Sales by payment type</b>` + rows([[`Cash (${pct(T.cash)}%)`, T.cash], [`GCash (${pct(T.gcash)}%)`, T.gcash], [`Bank (${pct(T.bank)}%)`, T.bank]], Math.max(T.cash, T.gcash, T.bank)) + `</div>` +
     `<div class="card"><b>Sales per week</b>` + rows(ws, Math.max(0, ...ws.map(w => w[1]))) + `</div>` +
     `<div class="card"><b>Sales per day</b> <span class="muted">(day of the month; hover or tap a bar for the amount)</span><div class="cols">` +
-    c.dayNums.map(d => `<div class="col" title="${MON[p.mo]} ${d}: ${fmt(ds(d))}"><i style="height:${mx ? ds(d) / mx * 80 : 0}%"></i><small>${d}</small></div>`).join("") + `</div></div>`;
+    c.dayNums.map(d => `<div class="col" title="${WD[wd(d)]}, ${MON[p.mo]} ${d}: ${fmt(ds(d))}"><i style="height:${mx ? ds(d) / mx * 80 : 0}%"></i><small>${d}<br>${WD[wd(d)]}</small></div>`).join("") + `</div></div>`;
   if (keys.length > 1) h += `<div class="card"><b>All months</b><table><tr><th>Month</th><th class="n">Sales</th><th class="n">Expenses</th><th class="n">Net before abono</th></tr>` +
     keys.map(k => { const t = compute(k).tot, q = keyParts(k); return `<tr><td>${MON[q.mo]} ${q.y}</td><td class="n">${fmt(t.sales)}</td><td class="n">${fmt(t.exp)}</td><td class="n">${fmt(t.net)}</td></tr>`; }).join("") + `</table></div>`;
   el.innerHTML = h;
