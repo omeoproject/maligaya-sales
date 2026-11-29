@@ -90,6 +90,11 @@ export default {
       const { results } = await env.DB.prepare("SELECT id, day, name, type, kind FROM files WHERE day LIKE ?1 AND part = 0 ORDER BY day").bind(ym[0] + "-%").all();
       return json({ files: results });
     }
+    const mv = /^\/api\/files-move\/(\d{4}-\d{2}-\d{2})\/(\d{4}-\d{2}-\d{2})$/.exec(path); // fix a day's date: its files follow
+    if (mv && method === "POST") {
+      await env.DB.prepare("UPDATE files SET day = ?2 WHERE day = ?1").bind(mv[1], mv[2]).run();
+      return json({ ok: true });
+    }
     // key is a day (2026-11-07), a salary payment ("pay-" + 12 hex) or a co-owner expense ("cex-" + 12 hex)
     const f = /^\/api\/files\/(\d{4}-\d{2}-\d{2}|pay-[a-f0-9]{12}|cex-[a-f0-9]{12})(?:\/([a-f0-9]{32})\/(\d{1,2}))?$/.exec(path);
     if (f && method === "GET" && !f[2]) {

@@ -608,7 +608,7 @@ function renderRecords() {
   let h = `<table><tr><th>Date</th><th>Week</th><th class='n'>Cash</th><th class='n'>GCash</th><th class='n'>Bank</th><th class='n'>Total</th>${CATS.map(([, t]) => `<th class='n'>${t}</th>`).join("")}<th class='n'>Expenses</th><th>Expense notes</th><th>Files</th><th></th></tr>`;
   c.dayNums.forEach(d => {
     const r = m.days[d], rc = catsOf(r);
-    h += `<tr><td>${MON[p.mo]} ${d}</td><td>${weekOf(current, d) + 1}</td>` +
+    h += `<tr><td><input type="date" data-mv="${d}" value="${p.y}-${String(p.mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}" style="width:140px"></td><td>${weekOf(current, d) + 1}</td>` +
       ["cash", "gcash", "bank"].map(f => `<td><input type="number" data-day="${d}" data-f="${f}" value="${r[f]}"></td>`).join("") +
       `<td class="n">${fmt(r.cash + r.gcash + r.bank)}</td>` +
       CATS.map(([k]) => `<td><input type="number" step="any" min="0" data-day="${d}" data-cat="${k}" value="${rc[k]}"></td>`).join("") +
@@ -941,7 +941,7 @@ async function uploadPending() {
   const day = $("fDate").value, files = pending; pending = []; fileWarn = "";
   try { for (const f of files) await uploadOne(day, f); }
   catch (e) { alert("The day was saved, but a file could not be uploaded. Add the file again."); }
-  renderFiles(); recFiles = null; if (current) renderRecords();
+  $("fileList").innerHTML = ""; recFiles = null; if (current) renderRecords(); // saved files show again when the day is reopened
 }
 $("btnPick").onclick = () => $("dayFiles").click();
 $("dayFiles").onchange = e => { addPending([...e.target.files]); e.target.value = ""; };
@@ -1167,8 +1167,20 @@ $("vCx").addEventListener("click", async e => {
 });
 cxReset();
 
-document.getElementById("dailyTable").addEventListener("change", e => {
-  const t = e.target, d = t.dataset.day; if (!d) return;
+document.getElementById("dailyTable").addEventListener("change", async e => {
+  const t = e.target;
+  if (t.dataset.mv) { // wrong date: move the whole day (and its files) to the new date
+    const old = t.dataset.mv, p = keyParts(current), from = `${p.y}-${String(p.mo + 1).padStart(2, "0")}-${String(old).padStart(2, "0")}`, v = t.value;
+    if (!v || v === from) { renderRecords(); return; }
+    const [y, mo, d] = v.split("-").map(Number), k = keyOf(y, mo - 1), tm = state.months[k];
+    if (tm && tm.days[d]) { alert("That date already has a record. Delete it first, or pick another date."); renderRecords(); return; }
+    try { await api("POST", `/api/files-move/${from}/${v}`); } catch (x) { alert("Could not move the day's files. Nothing was changed."); renderRecords(); return; }
+    const m = tm || (state.months[k] = { days: {}, ranges: [], payroll: [] });
+    m.days[d] = state.months[current].days[old]; delete state.months[current].days[old];
+    current = k; recFiles = null; save(); refreshMonths(); renderRecords();
+    return;
+  }
+  const d = t.dataset.day; if (!d) return;
   const r = state.months[current].days[d], f = t.dataset.f, k = t.dataset.cat;
   if (k) { // a category amount: keep the total and the note in step
     r.cats = { ...catsOf(r), [k]: Math.max(parseFloat(t.value) || 0, 0) };
