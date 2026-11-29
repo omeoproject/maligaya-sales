@@ -77,6 +77,12 @@
   .wk input, .wk button { min-height:44px; }
   dialog { background:var(--card,#0b141d); color:var(--ink); border:1px solid var(--line); border-radius:14px; padding:18px; width:min(560px, 92vw); }
   dialog::backdrop { background:rgba(0,0,0,.6); }
+  .fi { display:flex; align-items:center; gap:10px; margin:6px 0; }
+  td .fi { display:inline-flex; margin:2px 4px 2px 0; }
+  .th { width:52px; height:52px; object-fit:cover; border:1px solid var(--line); border-radius:8px; background:#fff; cursor:pointer; flex:none; }
+  .th.pdf { display:inline-flex; align-items:center; justify-content:center; background:var(--field); color:var(--muted); font-weight:bold; font-size:13px; }
+  #viewer img { max-width:100%; max-height:75vh; display:block; margin:0 auto 12px; }
+  #viewer iframe { width:100%; height:70vh; border:0; background:#fff; margin-bottom:12px; }
   .drop { border:1px dashed var(--line); border-radius:10px; padding:14px; color:var(--muted); margin-top:6px; }
   .drop:focus, .drop.over { outline:none; border-color:var(--acc); }
   .msg { padding:10px 12px; border-radius:10px; margin-top:8px; white-space:pre-wrap; }
@@ -510,7 +516,7 @@ function renderRecords() {
       `<td class="n">${fmt(r.cash + r.gcash + r.bank)}</td>` +
       `<td><input type="number" data-day="${d}" data-f="exp" value="${r.exp}"></td>` +
       `<td><input type="text" class="note" data-day="${d}" data-f="note" value="${esc(r.note)}"></td>` +
-      `<td>${(recFiles && recFiles[d] || []).map((f, i) => `<a href="/api/file/${f.id}" target="_blank" title="${esc(f.name)}">File ${i + 1}</a> <button type="button" class="danger" data-rfdel="${f.id}">x</button>`).join(" ")} <button type="button" data-rfadd="${d}">Add files</button></td>` +
+      `<td>${(recFiles && recFiles[d] || []).map(f => `<span class="fi">${thumb("/api/file/" + f.id, f.type)}<button type="button" class="danger" data-rfdel="${f.id}" title="Delete ${esc(f.name)}">x</button></span>`).join(" ")} <button type="button" data-rfadd="${d}">Add files</button></td>` +
       `<td><button class="danger" data-del="${d}">x</button></td></tr>`;
   });
   h += `<tr class="tot"><td colspan="2">TOTAL</td><td class="n">${fmt(c.tot.cash)}</td><td class="n">${fmt(c.tot.gcash)}</td><td class="n">${fmt(c.tot.bank)}</td><td class="n">${fmt(c.tot.sales)}</td><td class="n">${fmt(c.tot.exp)}</td><td colspan="3"></td></tr></table>`;
@@ -711,6 +717,9 @@ $("btnDay").onclick = () => {
 /* ---------- day attachments (stored in D1 in ~1 MB base64 parts) ---------- */
 const MAXB = 5 * 1024 * 1024, PART = 1000000;
 let pending = [], fileWarn = "";
+// small preview of a file; clicking it opens the viewer. src is a saved-file url or a blob url.
+const thumb = (src, type) => type.startsWith("image/") ? `<img class="th" src="${src}" data-view="${src}" data-vtype="${esc(type)}" alt="">` : `<span class="th pdf" data-view="${src}" data-vtype="${esc(type)}">PDF</span>`;
+const blobUrl = f => f.u || (f.u = URL.createObjectURL(f));
 const sizeMB = n => (n / 1048576).toFixed(2) + " MB";
 function addPending(list) {
   fileWarn = "";
@@ -731,8 +740,8 @@ async function renderFiles() {
   if (day) try { saved = (await (await api("GET", "/api/files/" + day)).json()).files; } catch (e) {}
   if ($("fDate").value !== day) return;
   $("fileList").innerHTML = (fileWarn ? `<div class="msg warn">${esc(fileWarn.trim())}</div>` : "") +
-    pending.map((f, i) => `<div>${esc(f.name || "pasted image")} (${sizeMB(f.size)}, not saved yet) <button type="button" data-unpend="${i}">Remove</button></div>`).join("") +
-    saved.map(f => `<div>Saved: <a href="/api/file/${f.id}" target="_blank">${esc(f.name)}</a> <button type="button" data-fdel="${f.id}">Delete</button></div>`).join("");
+    pending.map((f, i) => `<div class="fi">${thumb(blobUrl(f), f.type)}<span>${esc(f.name || "pasted image")} (${sizeMB(f.size)}, not saved yet)</span> <button type="button" data-unpend="${i}">Remove</button></div>`).join("") +
+    saved.map(f => `<div class="fi">${thumb("/api/file/" + f.id, f.type)}<span>${esc(f.name)}</span> <button type="button" data-fdel="${f.id}">Delete</button></div>`).join("");
 }
 async function uploadOne(day, f) {
   const id = crypto.randomUUID().replace(/-/g, ""), data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(",")[1]); fr.readAsDataURL(f); });
@@ -776,7 +785,7 @@ document.body.appendChild(rm);
 let rmDay = "", rmFiles = [], rmWarn = "";
 function rmRender() {
   $("rmList").innerHTML = (rmWarn ? `<div class="msg warn">${esc(rmWarn.trim())}</div>` : "") +
-    rmFiles.map((f, i) => `<div>${esc(f.name || "pasted image")} (${sizeMB(f.size)}) <button type="button" data-rmx="${i}">Remove</button></div>`).join("");
+    rmFiles.map((f, i) => `<div class="fi">${thumb(blobUrl(f), f.type)}<span>${esc(f.name || "pasted image")} (${sizeMB(f.size)})</span> <button type="button" data-rmx="${i}">Remove</button></div>`).join("");
 }
 function rmAdd(list) {
   rmWarn = "";
@@ -813,6 +822,19 @@ function openRecModal(d) {
   $("rmTitle").textContent = `Add files for ${MON[p.mo]} ${d} (optional, image or PDF, at most 5 MB together)`;
   rmRender(); rm.showModal();
 }
+
+const vw = document.createElement("dialog");
+vw.id = "viewer";
+vw.style.width = "min(900px, 94vw)";
+document.body.appendChild(vw);
+document.addEventListener("click", e => {
+  const v = e.target.closest("[data-view]"); if (!v) return;
+  const u = v.dataset.view;
+  vw.innerHTML = (v.dataset.vtype.startsWith("image/") ? `<img src="${u}" alt="">` : `<iframe src="${u}"></iframe>`) +
+    `<p><a href="${u}" target="_blank"><button type="button">Open in new tab</button></a> <button type="button" id="vwClose">Close</button></p>`;
+  vw.querySelector("#vwClose").onclick = () => vw.close();
+  vw.showModal();
+});
 
 document.getElementById("dailyTable").addEventListener("change", e => {
   const t = e.target, d = t.dataset.day; if (!d) return;
