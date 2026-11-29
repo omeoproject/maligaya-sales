@@ -5,94 +5,122 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Maligaya Sales System</title>
 <style>
-  :root { --ink:#111; --muted:#555; --line:#bbb; --head:#e9eef3; --brand:#1f4e79; --bad:#b00020; --ok:#1b6e3a; }
+  :root { color-scheme:dark; --bg:#060b12; --panel:#0a121b; --card:#0c1621; --line:#172635; --ink:#e8eef4; --muted:#8a9bad; --acc:#1fd6a4; --bad:#ff5d6c; --field:#08101a; --brand:#1fd6a4; }
   * { box-sizing: border-box; }
-  body { font-family: Arial, Helvetica, sans-serif; color: var(--ink); background:#f4f5f7; margin:0; font-size:14px; }
-  header { background: var(--brand); color:#fff; padding:12px 18px; display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
-  header h1 { font-size:18px; margin:0; flex:1; min-width:200px; }
-  header select { font-size:14px; padding:5px; }
-  nav { display:flex; gap:8px; padding:10px 18px; background:#fff; border-bottom:1px solid var(--line); flex-wrap:wrap; }
-  button { font-family:inherit; font-size:14px; padding:8px 14px; border:1px solid var(--brand); background:#fff; color:var(--brand); border-radius:5px; cursor:pointer; }
-  button:hover { background:#eaf1f8; }
-  button.primary { background:var(--brand); color:#fff; font-weight:bold; }
-  button.primary:hover { background:#163a5c; }
-  button.big { font-size:16px; padding:10px 22px; }
-  button.danger { border-color:var(--bad); color:var(--bad); padding:3px 8px; }
-  main { padding:16px 18px; max-width:1300px; margin:0 auto; }
-  .card { background:#fff; border:1px solid var(--line); border-radius:6px; padding:14px; margin-bottom:14px; }
-  textarea { width:100%; min-height:260px; font-family:Consolas, monospace; font-size:13px; padding:8px; border:1px solid var(--line); border-radius:5px; }
+  body { font-family: Arial, Helvetica, sans-serif; color:var(--ink); background:var(--bg); margin:0; font-size:15px; }
+  .app { display:flex; min-height:100vh; }
+  aside { width:230px; flex:none; background:var(--panel); border-right:1px solid var(--line); padding:18px 14px; position:sticky; top:0; height:100vh; }
+  .brand { font-size:18px; font-weight:bold; margin:2px 8px 18px; }
+  .brand small { display:block; color:var(--acc); font-size:10px; letter-spacing:.15em; margin-top:4px; }
+  nav { display:flex; flex-direction:column; gap:6px; }
+  nav button { display:flex; align-items:center; gap:10px; width:100%; text-align:left; border:1px solid transparent; background:none; color:var(--muted); padding:11px 12px; border-radius:10px; font-size:15px; min-height:46px; }
+  nav button svg { width:20px; height:20px; flex:none; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  nav button:hover { background:#101c28; color:var(--ink); }
+  nav button.on { background:#0d2a2b; border-color:#1b5c52; color:var(--acc); font-weight:bold; }
+  .body { flex:1; min-width:0; }
+  header { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px 22px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:15px; margin:0; flex:1; min-width:120px; }
+  header label { color:var(--muted); font-size:14px; }
+  main { padding:22px; max-width:1300px; margin:0 auto; }
+  button { font-family:inherit; font-size:15px; padding:10px 16px; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:10px; cursor:pointer; min-height:44px; }
+  button:hover { background:#13222f; }
+  button.primary { background:var(--acc); border-color:var(--acc); color:#04130f; font-weight:bold; }
+  button.primary:hover { background:#4be3b9; }
+  button.big { font-size:16px; padding:12px 24px; min-height:50px; }
+  button.danger { border-color:var(--bad); color:var(--bad); padding:3px 8px; min-height:34px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:14px; }
+  textarea, input[type=number], input[type=text], input[type=date], select { background:var(--field); color:var(--ink); border:1px solid var(--line); border-radius:8px; font-family:inherit; }
+  textarea { width:100%; min-height:260px; font-family:Consolas, monospace; font-size:14px; padding:10px; }
+  select { font-size:15px; padding:8px; min-height:40px; }
+  input[type=number], input[type=text], input[type=date] { font-size:14px; padding:6px 8px; }
   table { border-collapse:collapse; width:100%; margin:6px 0; }
-  th, td { border:1px solid #666; padding:3px 6px; }
-  th { background:var(--head); text-align:left; }
+  th, td { border-bottom:1px solid var(--line); padding:8px 8px; }
+  th { text-align:left; color:var(--muted); font-weight:normal; font-size:13px; }
   td.n, th.n { text-align:right; }
-  tr.tot td { font-weight:bold; background:#f0f0f0; }
-  input[type=number], input[type=text], input[type=date] { font-family:inherit; font-size:13px; padding:3px 4px; border:1px solid var(--line); border-radius:3px; }
-  td input[type=number] { width:80px; text-align:right; }
+  tr.tot td { font-weight:bold; background:#101d2a; }
+  td input[type=number] { width:84px; text-align:right; }
   td input.note { width:100%; min-width:160px; }
-  nav button[id^="nav"] { text-transform:uppercase; }
-  nav button.on { background:var(--brand); color:#fff; font-weight:bold; }
-  .fm label { display:inline-block; margin:4px 12px 4px 0; }
-  .fm input[type=number], .fm input[type=date] { width:140px; font-size:15px; }
-  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:14px; }
-  .tile { border:1px solid var(--line); border-radius:6px; padding:10px; background:#fff; }
-  .tile .big { font-size:22px; font-weight:bold; }
-  .row { display:flex; align-items:center; gap:8px; margin:5px 0; }
-  .row span { width:100px; flex:none; }
+  .fm label { display:inline-block; margin:4px 12px 4px 0; color:var(--muted); }
+  .fm input[type=number], .fm input[type=date] { width:150px; font-size:16px; }
+  .kick { font-size:11px; letter-spacing:.15em; color:var(--acc); font-weight:bold; }
+  .hello { font-size:28px; margin:4px 0 4px; }
+  .sec { font-size:14px; font-weight:bold; margin:20px 0 10px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:14px; }
+  .tile { border:1px solid var(--line); border-radius:14px; padding:16px; background:var(--card); }
+  .tile.hi { border-color:#1b7a66; background:linear-gradient(135deg,#0d2a2b,var(--card)); }
+  .tile.bad { border-color:#7a2230; background:linear-gradient(135deg,#2a1119,var(--card)); }
+  .tile .lbl { font-size:13px; font-weight:bold; }
+  .tile .big { font-size:26px; font-weight:bold; margin:10px 0 6px; }
+  .tile .cap { color:var(--muted); font-size:12px; }
+  .row { display:flex; align-items:center; gap:8px; margin:8px 0; }
+  .row span { width:100px; flex:none; color:var(--muted); }
   .row b { width:90px; text-align:right; flex:none; }
-  .bar { flex:1; background:#eef2f6; height:16px; border-radius:3px; }
-  .bar i, .col i { display:block; background:var(--brand); border-radius:3px; }
+  .bar { flex:1; background:#101d2a; height:16px; border-radius:5px; }
+  .bar i, .col i { display:block; background:var(--acc); border-radius:5px; }
   .bar i { height:100%; }
   .cols { display:flex; align-items:flex-end; gap:3px; height:150px; overflow-x:auto; }
   .col { flex:1; min-width:16px; height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; }
-  .col i { width:100%; border-radius:3px 3px 0 0; }
-  .col small { font-size:10px; }
+  .col i { width:100%; border-radius:4px 4px 0 0; }
+  .col small { font-size:10px; color:var(--muted); }
   .split { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; align-items:start; }
   .side { max-height:85vh; overflow:auto; position:sticky; top:8px; }
-  .side table { font-size:12px; } .side tr[data-d] { cursor:pointer; } .side tr.new td { background:#e6f4ea; }
+  .side table { font-size:13px; } .side tr[data-d] { cursor:pointer; } .side tr[data-d]:hover td { background:#101d2a; } .side tr.new td { background:#0e2a24; }
   @media (max-width:900px) { .split { grid-template-columns:1fr; } .side { position:static; max-height:none; } }
-  .msg { padding:8px 10px; border-radius:5px; margin-top:8px; white-space:pre-wrap; }
-  .msg.ok { background:#e6f4ea; color:var(--ok); }
-  .msg.warn { background:#fdecea; color:var(--bad); }
-  .muted { color:var(--muted); font-size:12px; }
+  .msg { padding:10px 12px; border-radius:10px; margin-top:8px; white-space:pre-wrap; }
+  .msg.ok { background:#0e2a24; color:var(--acc); }
+  .msg.warn { background:#2a1119; color:#ff8a96; }
+  .muted { color:var(--muted); font-size:13px; }
   .hidden { display:none; }
   .neg { color:var(--bad); font-weight:bold; }
+  .help ol { margin:6px 0 0; padding-left:20px; line-height:1.7; }
 
-  /* report */
-  .report { background:#fff; color:#000; padding:18px; border:1px solid var(--line); }
+  /* report: always white and black, on screen and on paper */
+  .report { background:#fff; color:#000; padding:18px; border:1px solid var(--line); border-radius:6px; }
   .report h1 { font-size:20px; margin:0 0 2px; }
   .report h2 { font-size:14px; margin:16px 0 4px; border-bottom:1.5px solid #000; padding-bottom:2px; break-after:avoid; }
   .report table { break-inside:avoid; font-size:12px; }
+  .report th, .report td { border:1px solid #666; padding:3px 6px; color:#000; font-size:12px; }
+  .report th { background:#e9eef3; }
+  .report tr.tot td { background:#f0f0f0; }
+  .report .neg { color:#b00020; }
   .report .sub { font-size:12px; margin-bottom:6px; }
   .report .note { font-size:11px; margin:3px 0; }
   .sign { margin-top:30px; display:flex; gap:40px; }
   .sign div { flex:1; border-top:1px solid #000; padding-top:3px; font-size:11px; }
 
-  /* phone */
-  @media (max-width:640px) {
+  /* phone: menu moves to a bar at the bottom */
+  @media (max-width:800px) {
+    .app { padding-bottom:72px; }
+    aside { position:fixed; top:auto; bottom:0; left:0; right:0; width:auto; height:68px; padding:5px; z-index:10; border-right:0; border-top:1px solid var(--line); }
+    .brand { display:none; }
+    nav { flex-direction:row; gap:4px; height:100%; }
+    nav button { flex-direction:column; justify-content:center; gap:3px; font-size:12px; line-height:1.15; padding:4px 2px; text-align:center; min-height:56px; }
     header { padding:10px 12px; }
-    header h1 { min-width:0; font-size:17px; }
-    header label, header select { width:100%; font-size:16px; }
-    nav { padding:8px 12px; gap:6px; }
-    nav span { display:none; }
-    nav button { flex:1 1 calc(50% - 6px); min-height:44px; }
+    header h1 { flex:1 1 100%; font-size:17px; }
+    header label { flex:1 1 100%; }
+    header select { width:100%; font-size:16px; }
+    header button { flex:1; min-height:44px; }
     main { padding:12px; }
-    .card { padding:12px; }
-    button.big { width:100%; min-height:48px; }
+    .card { padding:14px; }
+    .hello { font-size:22px; }
+    button.big { width:100%; min-height:52px; }
     textarea { min-height:200px; font-size:16px; }
-    input[type=number], input[type=text], input[type=date], select { font-size:16px; min-height:40px; }
+    input[type=number], input[type=text], input[type=date], select { font-size:16px; min-height:44px; }
     .fm label { display:block; margin:8px 0; }
     .fm input[type=number], .fm input[type=date] { width:100%; font-size:16px; }
     .row span { width:80px; }
     .row b { width:70px; }
-    .tile .big { font-size:19px; }
-    button.danger { min-height:36px; min-width:36px; }
+    .tile .big { font-size:22px; }
+    .tiles { grid-template-columns:1fr 1fr; gap:10px; }
+    button.danger { min-height:40px; min-width:40px; }
     #report { overflow-x:auto; padding:12px; }
   }
 
   @page { size:A4; margin:12mm; }
   @media print {
-    body { background:#fff; }
-    header, nav, .no-print { display:none !important; }
+    body { background:#fff; color:#000; }
+    header, aside, .no-print { display:none !important; }
+    .app { display:block; padding:0; }
     main { padding:0; max-width:none; }
     .report { border:none; padding:0; }
     .pb { break-before:page; }
@@ -100,24 +128,29 @@
 </style>
 </head>
 <body>
+<div class="app">
+<aside>
+  <div class="brand">Maligaya Sales<small>SALES SYSTEM</small></div>
+  <nav>
+    <button id="navDash"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10H3z"/></svg>Dashboard</button>
+    <button id="navPaste"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Add Sales</button>
+    <button id="navRecords"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Records</button>
+    <button id="navReport"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>Monthly Report</button>
+  </nav>
+</aside>
+<div class="body">
 <header>
-  <h1>Maligaya Sales System</h1>
-  <label>Month: <select id="monthSel"></select></label>
-</header>
-<nav>
-  <button id="navDash">Dashboard</button>
-  <button id="navPaste">Add Sales</button>
-  <button id="navRecords">Records</button>
-  <button id="navReport">Monthly Report</button>
-  <span style="flex:1"></span>
+  <h1 id="pageTitle">Dashboard</h1>
+  <label>Month <select id="monthSel"></select></label>
   <button id="btnExport">Save backup</button>
   <button id="btnImport">Load backup</button>
   <input type="file" id="fileIn" accept=".json" class="hidden">
-</nav>
+</header>
 <main>
 
 <!-- PASTE -->
 <section id="vPaste"><div class="split"><div>
+  <div class="card help" id="firstHelp"><b>How it works</b><ol><li>Type one day below, or paste your sales notes.</li><li>Press Check and read the message.</li><li>Press Confirm. Then open Dashboard or Monthly Report.</li></ol></div>
   <div class="card fm">
     <b>Add one day</b>
     <p class="muted">Pick a date. If that day is already saved, its numbers appear so you can correct them. You can also change any day later in Records.</p>
@@ -168,9 +201,10 @@
 </section>
 
 </main>
+</div></div>
 <script>
 "use strict";
-const LOCKED = {"s":"hGGn9+98qGvQCTOaS9QeYQ==","i":"/1/qrWslOb6eo8qV","c":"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"};
+const LOCKED = {"s":"tBOsYJTOxS1fJ6rZfU4LNg==","i":"sNQhZKnEg1SK6iZC","c":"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"};
 let SEED = {"months":{}};
 const KEY = "maligaya_sales_v1";
 const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
@@ -278,6 +312,7 @@ function checkNotes(text) {
 let justAdded = [];   // days to highlight on the right
 function renderSide() {
   const el = document.getElementById("side");
+  document.getElementById("firstHelp").classList.toggle("hidden", !!current);
   if (!current) { el.innerHTML = "<b>Records</b><p class='muted'>Nothing saved yet. Add a day on the left.</p>"; return; }
   const m = state.months[current], c = compute(current), p = keyParts(current);
   let h = `<b>Records: ${MONFULL[p.mo]} ${p.y}</b> <span class="muted">(newest first; tap a row to correct it)</span><table><tr><th>Date</th><th class="n">Cash</th><th class="n">GCash</th><th class="n">Bank</th><th class="n">Total</th><th class="n">Expenses</th></tr>`;
@@ -371,6 +406,7 @@ function compute(k) {
 function show(v) {
   ["Paste", "Records", "Report", "Dash"].forEach(n => document.getElementById("v" + n).classList.toggle("hidden", n !== v));
   [["Dash", "navDash"], ["Paste", "navPaste"], ["Records", "navRecords"], ["Report", "navReport"]].forEach(([n, id]) => document.getElementById(id).classList.toggle("on", n === v));
+  document.getElementById("pageTitle").textContent = { Dash: "Dashboard", Paste: "Add Sales", Records: "Records", Report: "Monthly Report" }[v];
   if (v === "Paste") renderSide();
   if (v === "Records") renderRecords();
   if (v === "Report") renderReport();
@@ -419,23 +455,24 @@ function renderRecords() {
 
 function renderDash() {
   const el = document.getElementById("dash");
-  if (!current) { el.innerHTML = "<p class='muted'>No records yet. Add a day first.</p>"; return; }
+  if (!current) { el.innerHTML = "<div class='card'><div class='kick'>WELCOME</div><h2 class='hello'>No sales saved yet</h2><p class='muted'>Add your first day or paste your sales notes. Your totals, charts and monthly report will appear here.</p><button class='primary big' onclick=\"show('Paste')\">Add sales</button></div>"; return; }
   const m = state.months[current], c = compute(current), p = keyParts(current), T = c.tot;
   const ds = d => m.days[d].cash + m.days[d].gcash + m.days[d].bank;
   const n = c.dayNums.length, best = c.dayNums.reduce((b, d) => ds(d) > b.s ? { d, s: ds(d) } : b, { d: 0, s: -1 });
-  const tile = (l, v, cls = "") => `<div class="tile"><div class="muted">${l}</div><div class="big ${cls}">${v}</div></div>`;
+  const tile = (l, v, cap = "", cls = "", mod = "") => `<div class="tile ${mod}"><div class="lbl">${l}</div><div class="big ${cls}">${v}</div><div class="cap">${cap}</div></div>`;
   const rows = (items, max) => items.map(([l, v]) => `<div class="row"><span>${esc(l)}</span><div class="bar"><i style="width:${max > 0 ? Math.max(0, v) / max * 100 : 0}%"></i></div><b>${fmt(v)}</b></div>`).join("");
   const pct = v => T.sales ? Math.round(v / T.sales * 100) : 0;
   const ws = c.weeks.map(w => [w.label, w.cash + w.gcash + w.bank]);
   const mx = Math.max(0, ...c.dayNums.map(ds));
   const warn = warnList(current).length;
   const keys = Object.keys(state.months).sort();
-  let h = `<h2 style="margin:0 0 10px">${MONFULL[p.mo]} ${p.y}</h2>` +
+  let h = `<div class="kick">MONTH OVERVIEW</div><h2 class="hello">${MONFULL[p.mo]} ${p.y}</h2><p class="muted">Your sales at a glance. Amounts in PHP.</p>` +
     (warn ? `<div class="msg warn">${warn} day(s) do not match their stated total. Check them in Records.</div>` : "") +
-    `<div class="tiles">` + tile("Total sales", fmt(T.sales)) + tile("Expenses", fmt(T.exp)) + tile("Salary", fmt(T.sal)) +
-    tile("Net before abono", fmt(T.net), T.net < 0 ? "neg" : "") + tile("Owner contributions (abono)", fmt(T.abono)) +
-    tile("Days recorded", n) + tile("Average per day", n ? fmt(Math.round(T.sales / n)) : "-") +
-    tile("Best day", best.d ? `${MON[p.mo]} ${best.d}: ${fmt(best.s)}` : "-") + `</div>` +
+    `<div class="sec">Money in and out</div><div class="tiles">` + tile("Total sales", fmt(T.sales), "Cash + GCash + Bank", "", "hi") + tile("Expenses", fmt(T.exp), "From your daily notes") + tile("Salary", fmt(T.sal), "Weekly pay") +
+    tile("Net before abono", fmt(T.net), "Sales - expenses - salary", T.net < 0 ? "neg" : "", T.net < 0 ? "bad" : "") + tile("Owner contributions (abono)", fmt(T.abono), "Money the owners added") + `</div>` +
+    `<div class="sec">Days</div><div class="tiles">` +
+    tile("Days recorded", n, "Days with notes") + tile("Average per day", n ? fmt(Math.round(T.sales / n)) : "-", "Sales / days recorded") +
+    tile("Best day", best.d ? `${MON[p.mo]} ${best.d}: ${fmt(best.s)}` : "-", "Highest sales") + `</div><div style="height:14px"></div>` +
     `<div class="card"><b>Sales by payment type</b>` + rows([[`Cash (${pct(T.cash)}%)`, T.cash], [`GCash (${pct(T.gcash)}%)`, T.gcash], [`Bank (${pct(T.bank)}%)`, T.bank]], Math.max(T.cash, T.gcash, T.bank)) + `</div>` +
     `<div class="card"><b>Sales per week</b>` + rows(ws, Math.max(0, ...ws.map(w => w[1]))) + `</div>` +
     `<div class="card"><b>Sales per day</b> <span class="muted">(day of the month; hover or tap a bar for the amount)</span><div class="cols">` +
@@ -631,7 +668,7 @@ async function tryUnlock(pw) {
 }
 document.querySelector("main").hidden = true;
 const gate = document.createElement("div");
-gate.style.cssText = "position:fixed;inset:0;background:#fff;z-index:99;display:flex;align-items:center;justify-content:center;font-family:Arial,sans-serif";
+gate.style.cssText = "position:fixed;inset:0;background:#060b12;color:#e8eef4;z-index:99;display:flex;align-items:center;justify-content:center;font-family:Arial,sans-serif";
 gate.innerHTML = '<form style="text-align:center"><h2>Maligaya Sales</h2><p>Type the password to view the data.</p><input type="password" id="gpw" style="font-size:20px;padding:8px" autofocus> <button style="font-size:20px;padding:8px 16px">Open</button><p id="gerr" style="color:#b00"></p></form>';
 document.body.appendChild(gate);
 gate.querySelector("form").onsubmit = async e => {
