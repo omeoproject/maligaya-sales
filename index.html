@@ -238,7 +238,7 @@
 <section id="vEmp" class="hidden">
   <div class="card">
     <b>Employees</b>
-    <p class="muted">Add the people you pay. They appear in the Salary payments list in Records.</p>
+    <p class="muted">Add the people you pay. They appear in the Payments list in Records.</p>
     <p><input type="text" id="empName" placeholder="Employee name" maxlength="60" style="width:min(360px,100%);padding:11px 14px;font-size:15px"> <button class="primary" id="empAdd">Add employee</button></p>
     <div id="empList"></div>
   </div>
@@ -272,8 +272,8 @@
     <div id="abTable" style="overflow-x:auto"></div>
   </div>
   <div class="card">
-    <b>Salary payments (money paid out)</b>
-    <p class="muted">A log of salary paid in Cash, from GCash or from Bank. It does not change the sales, expenses or salary totals.</p>
+    <b>Payments (money paid out)</b>
+    <p class="muted">A log of salary, bills and other payments paid in Cash, from GCash or from Bank. It does not change the sales, expenses or salary totals.</p>
     <div id="spForm"></div>
     <div id="spTable" style="overflow-x:auto"></div>
   </div>
@@ -701,24 +701,26 @@ function renderAbonos(m) {
       `<td><button class="danger" data-abdel="${i}">x</button></td></tr>`).join("") + `<tr class="tot"><td colspan="2">TOTAL</td><td style="padding-left:12px">${fmt(sum(rows.map(a => a.amount)))}</td><td colspan="4"></td></tr></table>` : "<p class='muted'>No owner contributions added yet.</p>";
 }
 
-// Salary payments are a log in m.payments: [{name, amount, src, date, note}]. They never feed compute().
+// Payments are a log in m.payments: [{id, type (Salary/Bills/Others; missing = Salary), amount, src, date, note}]. They never feed compute().
+const PAYTYPES = ["Salary", "Bills", "Others"], typeOpts = sel => PAYTYPES.map(t => `<option${t === sel ? " selected" : ""}>${t}</option>`).join("");
 let editPay = -1; // index of the payment row being edited
 function payEdit(x) {
-  return `<td><input type="date" id="epDate" value="${esc(x.date)}"></td>` +
+  return `<td><input type="date" id="epDate" value="${esc(x.date)}"></td><td><select id="epType">${typeOpts(x.type || "Salary")}</select></td>` +
     `<td><input type="number" step="any" min="0" id="epAmt" value="${x.amount}" style="width:110px"></td>` +
     `<td><select id="epSrc">${["Cash", "GCash", "Bank"].map(s => `<option${s === x.src ? " selected" : ""}>${s}</option>`).join("")}</select></td>` +
     `<td><input type="text" id="epNote" value="${esc(x.note || "")}" maxlength="200"></td>`;
 }
 function renderPayments(m, c) {
-  document.getElementById("spForm").innerHTML = `<input id="spAmt" type="number" step="any" min="0" placeholder="Amount paid">
+  document.getElementById("spForm").innerHTML = `<select id="spType">${typeOpts("Salary")}</select>
+    <input id="spAmt" type="number" step="any" min="0" placeholder="Amount paid">
     <select id="spSrc"><option>Cash</option><option>GCash</option><option>Bank</option></select>
     <input id="spDate" type="date" value="${current}-01">
     <input id="spNote" type="text" placeholder="Note (optional)">
     <button id="spAdd">Add payment</button>`;
   const pays = m.payments || [];
   let h = "";
-  h += pays.length ? "<table><tr><th>Date</th><th class='n'>Amount</th><th>From</th><th>Note</th><th>Files</th><th></th></tr>" +
-    pays.map((x, i) => `<tr>${i === editPay ? payEdit(x) : `<td>${esc(x.date)}</td><td class="n">${fmt(x.amount)}</td><td>${esc(x.src)}</td><td>${esc(x.note)}</td>`}<td>${(recFiles && recFiles["pay-" + x.id] || []).map(f => `<span class="fi">${thumb("/api/file/" + f.id, f.type)}<button type="button" class="danger" data-rfdel="${f.id}" title="Delete ${esc(f.name)}">x</button></span>`).join(" ")} ${(recFiles && recFiles["pay-" + x.id] || []).length ? `<button type="button" data-rfshow="pay-${x.id}">Change type</button>` : ""} <button type="button" data-rfadd="pay-${x.id}">Add files</button></td><td>${i === editPay ? `<button data-spsave="${i}">Save</button> <button data-spcancel="1">Cancel</button>` : `<button data-spedit="${i}">Edit</button> <button class="danger" data-spdel="${i}">x</button>`}</td></tr>`).join("") + "</table>" : "<p class='muted'>No salary payments recorded yet.</p>";
+  h += pays.length ? "<table><tr><th>Date</th><th>Type</th><th class='n'>Amount</th><th>From</th><th>Note</th><th>Files</th><th></th></tr>" +
+    pays.map((x, i) => `<tr>${i === editPay ? payEdit(x) : `<td>${esc(x.date)}</td><td>${esc(x.type || "Salary")}</td><td class="n">${fmt(x.amount)}</td><td>${esc(x.src)}</td><td>${esc(x.note)}</td>`}<td>${(recFiles && recFiles["pay-" + x.id] || []).map(f => `<span class="fi">${thumb("/api/file/" + f.id, f.type)}<button type="button" class="danger" data-rfdel="${f.id}" title="Delete ${esc(f.name)}">x</button></span>`).join(" ")} ${(recFiles && recFiles["pay-" + x.id] || []).length ? `<button type="button" data-rfshow="pay-${x.id}">Change type</button>` : ""} <button type="button" data-rfadd="pay-${x.id}">Add files</button></td><td>${i === editPay ? `<button data-spsave="${i}">Save</button> <button data-spcancel="1">Cancel</button>` : `<button data-spedit="${i}">Edit</button> <button class="danger" data-spdel="${i}">x</button>`}</td></tr>`).join("") + "</table>" : "<p class='muted'>No payments recorded yet.</p>";
   document.getElementById("spTable").innerHTML = h;
 }
 
@@ -822,14 +824,14 @@ function renderReport() {
     h += `<tr class="tot"><td>Month</td>${c.emp.map(n => `<td class="n">${fmt(sum((m.payroll||[]).map(x => x.sal[n] || 0)))}</td>`).join("")}<td class="n">${fmt(T.sal)}</td></tr></table>`;
   }
   if ((m.payments || []).length) {
-    h += `<h2>Salary Payments</h2><table><tr><th>Date</th><th class="n">Amount</th><th>Paid from</th><th>Note</th></tr>` +
-      m.payments.map(x => `<tr><td>${esc(x.date)}</td><td class="n">${fmt(x.amount)}</td><td>${esc(x.src)}</td><td>${esc(x.note)}</td></tr>`).join("") + `</table>`;
+    h += `<h2>Payments (money paid out)</h2><table><tr><th>Date</th><th>Type</th><th class="n">Amount</th><th>Paid from</th><th>Note</th></tr>` +
+      m.payments.map(x => `<tr><td>${esc(x.date)}</td><td>${esc(x.type || "Salary")}</td><td class="n">${fmt(x.amount)}</td><td>${esc(x.src)}</td><td>${esc(x.note)}</td></tr>`).join("") + `</table>`;
   }
 
   { const pd = src => sum((m.payments || []).filter(x => x.src === src).map(x => x.amount)), pg = pd("GCash"), pb = pd("Bank");
     h += `<h2>GCash + Bank Remaining</h2><table><tr><th></th><th class="n">GCash</th><th class="n">Bank</th><th class="n">GCash + Bank</th></tr>` +
       `<tr><td>Sales received</td><td class="n">${fmt(T.gcash)}</td><td class="n">${fmt(T.bank)}</td><td class="n">${fmt(T.gcash + T.bank)}</td></tr>` +
-      `<tr><td>Less: Salary payments</td><td class="n">${fmt(pg)}</td><td class="n">${fmt(pb)}</td><td class="n">${fmt(pg + pb)}</td></tr>` +
+      `<tr><td>Less: Payments (salary, bills, others)</td><td class="n">${fmt(pg)}</td><td class="n">${fmt(pb)}</td><td class="n">${fmt(pg + pb)}</td></tr>` +
       `<tr class="tot"><td>Remaining</td><td class="n">${nc(T.gcash - pg)}</td><td class="n">${nc(T.bank - pb)}</td><td class="n">${nc(T.gcash + T.bank - pg - pb)}</td></tr></table>`; }
   { const tc = k => sum(c.dayNums.map(d => catsOf(m.days[d])[k]));
     h += `<h2>Expenses by Category</h2><table><tr><th>Category</th><th class="n">Amount</th></tr>` +
@@ -1082,7 +1084,7 @@ $("rmUpload").onclick = async () => {
 function openRecModal(d) {
   const p = keyParts(current), pay = /^(pay|abo|wk)-/.test(String(d));
   rmDay = pay ? d : `${p.y}-${String(p.mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`; rmFiles = []; rmWarn = "";
-  $("rmTitle").textContent = `Add files for ${pay ? (String(d).startsWith("abo-") ? "this owner contribution" : String(d).startsWith("wk-") ? "this week" : "this salary payment") : MON[p.mo] + " " + d} (optional, image or PDF, at most 5 MB together)`;
+  $("rmTitle").textContent = `Add files for ${pay ? (String(d).startsWith("abo-") ? "this owner contribution" : String(d).startsWith("wk-") ? "this week" : "this payment") : MON[p.mo] + " " + d} (optional, image or PDF, at most 5 MB together)`;
   rmRender(); rm.showModal();
 }
 
@@ -1331,7 +1333,7 @@ document.getElementById("spForm").addEventListener("click", e => {
   if (e.target.id !== "spAdd") return;
   const v = id => document.getElementById(id).value, amount = parseFloat(v("spAmt"));
   if (!(amount > 0) || !v("spDate")) { alert("Please enter an amount above zero and the date."); return; }
-  const m = state.months[current]; (m.payments = m.payments || []).push({ id: crypto.randomUUID().replace(/-/g, "").slice(0, 12), amount, src: v("spSrc"), date: v("spDate"), note: v("spNote").trim() });
+  const m = state.months[current]; (m.payments = m.payments || []).push({ id: crypto.randomUUID().replace(/-/g, "").slice(0, 12), type: v("spType"), amount, src: v("spSrc"), date: v("spDate"), note: v("spNote").trim() });
   save(); renderRecords();
 });
 document.getElementById("spTable").addEventListener("click", async e => {
@@ -1343,7 +1345,7 @@ document.getElementById("spTable").addEventListener("click", async e => {
   if (t.spsave !== undefined) {
     const v = id => document.getElementById(id).value, amount = parseFloat(v("epAmt"));
     if (!(amount > 0) || !v("epDate")) { alert("Please enter an amount above zero and the date."); return; }
-    Object.assign(state.months[current].payments[t.spsave], { amount, src: v("epSrc"), date: v("epDate"), note: v("epNote").trim() });
+    Object.assign(state.months[current].payments[t.spsave], { type: v("epType"), amount, src: v("epSrc"), date: v("epDate"), note: v("epNote").trim() });
     editPay = -1; save(); renderRecords(); return;
   }
   if (t.rfdel) { if (confirm("Delete this file?")) { try { await api("DELETE", "/api/file/" + t.rfdel); } catch (x) { alert("Could not delete the file."); } recFiles = null; renderRecords(); } return; }
