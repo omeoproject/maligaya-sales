@@ -272,7 +272,7 @@
     <div id="abTable" style="overflow-x:auto"></div>
   </div>
   <div class="card">
-    <b>Salary payments (money paid out to employees)</b>
+    <b>Salary payments (money paid out)</b>
     <p class="muted">A log of salary paid in Cash, from GCash or from Bank. It does not change the sales, expenses or salary totals.</p>
     <div id="spForm"></div>
     <div id="spTable" style="overflow-x:auto"></div>
@@ -659,7 +659,7 @@ function renderRecords() {
   });
   t += "</table>";
   pay.innerHTML = (c.emp.length || c.ownP.length ? t : "<p class='muted'>No weekly salary yet. Add an employee name below, then type the amount for each week.</p>") +
-    `<p style="margin-top:10px"><input type="text" id="payName" placeholder="Employee name" maxlength="60" style="width:200px"> <button id="payAdd">Add employee</button></p>`;
+    `<p style="margin-top:10px"><select id="payName" style="width:200px"><option value="">Select employee</option>${(state.employees || []).filter(n => !c.emp.includes(n)).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select> <button id="payAdd">Add employee</button></p>`;
   renderAbonos(m);
   renderPayments(m, c);
   renderWeekSales(m, c);
@@ -672,14 +672,14 @@ function wkOf(m, i) {
   return { cash: n("cash"), gcash: n("gcash"), bank: n("bank"), sal: n("sal"), oth: n("oth"), coh: r.coh !== undefined ? r.coh : n("cash") - n("oth"), cohSet: r.coh !== undefined };
 }
 function renderWeekSales(m, c) {
-  const box = (i, f, v, set) => `<td><input type="number" step="any" data-wk2="${i}" data-f="${f}" value="${set === false || v === undefined ? "" : v}" style="width:90px"></td>`;
-  let t = "<table><tr><th rowspan='2'>Week</th><th class='n' colspan='4'>Income</th><th class='n' colspan='3'>Expenses</th><th class='n' rowspan='2'>Cash on hand</th><th class='n' rowspan='2'>Remaining to transfer</th></tr>" +
+  const box = (i, f, v, set) => `<td><input type="number" step="any" data-wk2="${i}" data-f="${f}" value="${set === false || v === undefined ? "" : v}" style="width:100px"></td>`;
+  let t = "<table style='width:auto'><tr><th rowspan='2'>Week</th><th colspan='4' style='text-align:center'>Income</th><th colspan='3' style='text-align:center'>Expenses</th><th class='n' rowspan='2'>Cash on hand</th><th class='n' rowspan='2'>Remaining to transfer</th></tr>" +
     "<tr><th class='n'>Cash</th><th class='n'>GCash</th><th class='n'>Bank transfer</th><th class='n'>Total</th><th class='n'>Salary</th><th class='n'>Others</th><th class='n'>Total</th></tr>";
   c.weeks.forEach((w, i) => {
     const r = (m.wk && m.wk[i]) || {}, x = wkOf(m, i);
     t += `<tr><td>${esc(w.label)}</td>` + ["cash", "gcash", "bank"].map(f => box(i, f, r[f])).join("") + `<td class="n">${fmt(x.cash + x.gcash + x.bank)}</td>` +
       box(i, "sal", r.sal) + box(i, "oth", r.oth) + `<td class="n">${fmt(x.sal + x.oth)}</td>` +
-      `<td><input type="number" step="any" data-wk2="${i}" data-f="coh" value="${x.coh}" style="width:90px"></td><td class="n"><b>${nc(x.sal - x.coh)}</b></td></tr>`;
+      `<td><input type="number" step="any" data-wk2="${i}" data-f="coh" value="${x.coh}" style="width:100px"></td><td class="n"><b>${nc(x.sal - x.coh)}</b></td></tr>`;
   });
   document.getElementById("weekSales").innerHTML = t + "</table>";
 }
@@ -702,38 +702,23 @@ function renderAbonos(m) {
 }
 
 // Salary payments are a log in m.payments: [{name, amount, src, date, note}]. They never feed compute().
-const empNames = c => [...new Set([...(state.employees || []), ...c.emp])]; // saved employees + names from salary notes
-function payStatus(m, c) {
-  return empNames(c).map(n => {
-    const due = sum((m.payroll || []).map(x => x.sal[n] || 0)), paid = sum((m.payments || []).filter(x => x.name === n).map(x => x.amount));
-    return { n, due, paid, left: due - paid };
-  });
-}
 let editPay = -1; // index of the payment row being edited
-function payEdit(x, c) {
-  const names = [...new Set([...empNames(c), x.name])];
+function payEdit(x) {
   return `<td><input type="date" id="epDate" value="${esc(x.date)}"></td>` +
-    `<td><select id="epName">${names.map(n => `<option${n === x.name ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></td>` +
     `<td><input type="number" step="any" min="0" id="epAmt" value="${x.amount}" style="width:110px"></td>` +
     `<td><select id="epSrc">${["Cash", "GCash", "Bank"].map(s => `<option${s === x.src ? " selected" : ""}>${s}</option>`).join("")}</select></td>` +
     `<td><input type="text" id="epNote" value="${esc(x.note || "")}" maxlength="200"></td>`;
 }
 function renderPayments(m, c) {
-  // a dropdown (same look as the GCash/Bank one) when salary names exist, else a plain text box
-  const who = empNames(c).length ? `<select id="spName">${empNames(c).map(n => `<option>${esc(n)}</option>`).join("")}</select>` : `<input type="text" id="spName" placeholder="Employee name">`;
-  document.getElementById("spForm").innerHTML = `${who}
-    <input id="spAmt" type="number" step="any" min="0" placeholder="Amount paid">
+  document.getElementById("spForm").innerHTML = `<input id="spAmt" type="number" step="any" min="0" placeholder="Amount paid">
     <select id="spSrc"><option>Cash</option><option>GCash</option><option>Bank</option></select>
     <input id="spDate" type="date" value="${current}-01">
     <input id="spNote" type="text" placeholder="Note (optional)">
     <button id="spAdd">Add payment</button>`;
-  const st = payStatus(m, c), pays = m.payments || [];
-  let h = empNames(c).length ? "<table><tr><th>Employee</th><th class='n'>Salary due</th><th class='n'>Paid</th><th class='n'>Remaining</th></tr>" +
-    st.map(s => `<tr><td>${esc(s.n)}</td><td class="n">${fmt(s.due)}</td><td class="n">${fmt(s.paid)}</td><td class="n">${fmt(s.left)}${s.left < -0.01 ? " <span class='neg'>paid more than due</span>" : ""}</td></tr>`).join("") + "</table>" : "";
-  const known = new Set(empNames(c)), other = pays.filter(x => !known.has(x.name));
-  if (other.length) h += `<div class="msg warn">${other.length} payment(s) are for a name not in the salary notes: ${esc([...new Set(other.map(x => x.name))].join(", "))}. Check the spelling.</div>`;
-  h += pays.length ? "<table><tr><th>Date</th><th>Employee</th><th class='n'>Amount</th><th>From</th><th>Note</th><th>Files</th><th></th></tr>" +
-    pays.map((x, i) => `<tr>${i === editPay ? payEdit(x, c) : `<td>${esc(x.date)}</td><td>${esc(x.name)}</td><td class="n">${fmt(x.amount)}</td><td>${esc(x.src)}</td><td>${esc(x.note)}</td>`}<td>${(recFiles && recFiles["pay-" + x.id] || []).map(f => `<span class="fi">${thumb("/api/file/" + f.id, f.type)}<button type="button" class="danger" data-rfdel="${f.id}" title="Delete ${esc(f.name)}">x</button></span>`).join(" ")} ${(recFiles && recFiles["pay-" + x.id] || []).length ? `<button type="button" data-rfshow="pay-${x.id}">Change type</button>` : ""} <button type="button" data-rfadd="pay-${x.id}">Add files</button></td><td>${i === editPay ? `<button data-spsave="${i}">Save</button> <button data-spcancel="1">Cancel</button>` : `<button data-spedit="${i}">Edit</button> <button class="danger" data-spdel="${i}">x</button>`}</td></tr>`).join("") + "</table>" : "<p class='muted'>No salary payments recorded yet.</p>";
+  const pays = m.payments || [];
+  let h = "";
+  h += pays.length ? "<table><tr><th>Date</th><th class='n'>Amount</th><th>From</th><th>Note</th><th>Files</th><th></th></tr>" +
+    pays.map((x, i) => `<tr>${i === editPay ? payEdit(x) : `<td>${esc(x.date)}</td><td class="n">${fmt(x.amount)}</td><td>${esc(x.src)}</td><td>${esc(x.note)}</td>`}<td>${(recFiles && recFiles["pay-" + x.id] || []).map(f => `<span class="fi">${thumb("/api/file/" + f.id, f.type)}<button type="button" class="danger" data-rfdel="${f.id}" title="Delete ${esc(f.name)}">x</button></span>`).join(" ")} ${(recFiles && recFiles["pay-" + x.id] || []).length ? `<button type="button" data-rfshow="pay-${x.id}">Change type</button>` : ""} <button type="button" data-rfadd="pay-${x.id}">Add files</button></td><td>${i === editPay ? `<button data-spsave="${i}">Save</button> <button data-spcancel="1">Cancel</button>` : `<button data-spedit="${i}">Edit</button> <button class="danger" data-spdel="${i}">x</button>`}</td></tr>`).join("") + "</table>" : "<p class='muted'>No salary payments recorded yet.</p>";
   document.getElementById("spTable").innerHTML = h;
 }
 
@@ -829,12 +814,8 @@ function renderReport() {
     h += `<tr class="tot"><td>Month</td>${c.emp.map(n => `<td class="n">${fmt(sum((m.payroll||[]).map(x => x.sal[n] || 0)))}</td>`).join("")}<td class="n">${fmt(T.sal)}</td></tr></table>`;
   }
   if ((m.payments || []).length) {
-    h += `<h2>Salary Payments</h2><table><tr><th>Employee</th><th class="n">Salary due</th><th class="n">Paid</th><th class="n">Remaining</th></tr>` +
-      payStatus(m, c).map(s => `<tr><td>${esc(s.n)}</td><td class="n">${fmt(s.due)}</td><td class="n">${fmt(s.paid)}</td><td class="n">${nc(s.left)}</td></tr>`).join("") + `</table>` +
-      `<table><tr><th>Date</th><th>Employee</th><th class="n">Amount</th><th>Paid from</th><th>Note</th></tr>` +
-      m.payments.map(x => `<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td class="n">${fmt(x.amount)}</td><td>${esc(x.src)}</td><td>${esc(x.note)}</td></tr>`).join("") + `</table>`;
-    const extra = payStatus(m, c).filter(s => s.left < -0.01).map(s => s.n);
-    if (extra.length) h += `<div class="note"><b>Check:</b> ${esc(extra.join(", "))}: paid more than the salary due.</div>`;
+    h += `<h2>Salary Payments</h2><table><tr><th>Date</th><th class="n">Amount</th><th>Paid from</th><th>Note</th></tr>` +
+      m.payments.map(x => `<tr><td>${esc(x.date)}</td><td class="n">${fmt(x.amount)}</td><td>${esc(x.src)}</td><td>${esc(x.note)}</td></tr>`).join("") + `</table>`;
   }
 
   { const tc = k => sum(c.dayNums.map(d => catsOf(m.days[d])[k]));
@@ -1301,7 +1282,7 @@ document.getElementById("payTable").addEventListener("click", e => {
   }
   if (e.target.id !== "payAdd") return;
   const name = document.getElementById("payName").value.trim(), kind = "sal";
-  if (!name) { alert("Please type a name."); return; }
+  if (!name) { alert("Please select an employee. Add new people in the Employees page."); return; }
   const m = state.months[current]; if (!m.payroll) m.payroll = [];
   if (!m.payroll.length) m.payroll.push({ label: "", sal: {}, abono: {} });
   if (m.payroll[0][kind][name] === undefined) m.payroll[0][kind][name] = 0;
@@ -1335,9 +1316,9 @@ document.getElementById("abTable").addEventListener("click", async e => {
 });
 document.getElementById("spForm").addEventListener("click", e => {
   if (e.target.id !== "spAdd") return;
-  const v = id => document.getElementById(id).value, name = v("spName").trim(), amount = parseFloat(v("spAmt"));
-  if (!name || !(amount > 0) || !v("spDate")) { alert("Please enter the employee name, an amount above zero, and the date."); return; }
-  const m = state.months[current]; (m.payments = m.payments || []).push({ id: crypto.randomUUID().replace(/-/g, "").slice(0, 12), name, amount, src: v("spSrc"), date: v("spDate"), note: v("spNote").trim() });
+  const v = id => document.getElementById(id).value, amount = parseFloat(v("spAmt"));
+  if (!(amount > 0) || !v("spDate")) { alert("Please enter an amount above zero and the date."); return; }
+  const m = state.months[current]; (m.payments = m.payments || []).push({ id: crypto.randomUUID().replace(/-/g, "").slice(0, 12), amount, src: v("spSrc"), date: v("spDate"), note: v("spNote").trim() });
   save(); renderRecords();
 });
 document.getElementById("spTable").addEventListener("click", async e => {
@@ -1349,7 +1330,7 @@ document.getElementById("spTable").addEventListener("click", async e => {
   if (t.spsave !== undefined) {
     const v = id => document.getElementById(id).value, amount = parseFloat(v("epAmt"));
     if (!(amount > 0) || !v("epDate")) { alert("Please enter an amount above zero and the date."); return; }
-    Object.assign(state.months[current].payments[t.spsave], { name: v("epName"), amount, src: v("epSrc"), date: v("epDate"), note: v("epNote").trim() });
+    Object.assign(state.months[current].payments[t.spsave], { amount, src: v("epSrc"), date: v("epDate"), note: v("epNote").trim() });
     editPay = -1; save(); renderRecords(); return;
   }
   if (t.rfdel) { if (confirm("Delete this file?")) { try { await api("DELETE", "/api/file/" + t.rfdel); } catch (x) { alert("Could not delete the file."); } recFiles = null; renderRecords(); } return; }
