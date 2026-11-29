@@ -1,0 +1,11 @@
+name = "maligaya-sales"
+main = "src/worker.js"
+compatibility_date = "2026-04-01"
+# No routes / custom_domain: the app lives on the free workers.dev address.
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "maligaya-sales"
+database_id = "390ddaec-80e5-431d-b6ac-a5bd8af9d9a1"
+migrations_dir = "migrations"
