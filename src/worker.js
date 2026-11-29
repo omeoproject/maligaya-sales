@@ -99,7 +99,7 @@ export default {
     if (f && method === "PUT" && f[2]) {
       const part = +f[3], data = await req.text();
       if (part > 12 || !data || data.length > 1100000) return json({ error: "Bad file part." }, 400);
-      const name = (url.searchParams.get("name") || "file").slice(0, 100), type = url.searchParams.get("type") || "", kind = url.searchParams.get("kind") === "expense" ? "expense" : "income";
+      const name = (url.searchParams.get("name") || "file").slice(0, 100), type = url.searchParams.get("type") || "", kind = ["expense", "other"].includes(url.searchParams.get("kind")) ? url.searchParams.get("kind") : "income";
       await env.DB.prepare("INSERT OR REPLACE INTO files (id, part, day, name, type, data, kind) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)").bind(f[2], part, f[1], part ? null : name, part ? null : type, data, kind).run();
       return json({ ok: true });
     }
@@ -113,7 +113,7 @@ export default {
       return new Response(bytes, { headers: { "Content-Type": type, "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store" } });
     }
     if (g && method === "PUT") { // change the type of a saved file
-      const kind = url.searchParams.get("kind") === "expense" ? "expense" : "income";
+      const kind = ["expense", "other"].includes(url.searchParams.get("kind")) ? url.searchParams.get("kind") : "income";
       await env.DB.prepare("UPDATE files SET kind = ?2 WHERE id = ?1").bind(g[1], kind).run();
       return json({ ok: true });
     }

@@ -73,4 +73,5 @@ Report must always say which days did not match their stated total.
 
 ## Showing results to the owner
 - Always paste the real output of tests and commands in the reply, not only a summary.
+- After EVERY change, however small, leave a local test running and end the reply with its address (for example http://localhost:8788), what to click to try it, and the test sign-in. If the work was done in a separate worktree, run `wrangler dev` from that worktree on its own port and say which folder it serves. Never finish a change without this.
 - Show changes running locally: start `wrangler dev` (local D1, never `--remote`) and open it in Claude's built-in browser pane so the owner can see it. Say the local address and the test sign-in.
