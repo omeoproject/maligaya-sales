@@ -17,6 +17,11 @@
   nav button svg { width:20px; height:20px; flex:none; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
   nav button:hover { background:#101c28; color:var(--ink); }
   nav button.on { background:#0d2a2b; border-color:#1b5c52; color:var(--acc); font-weight:bold; }
+  aside { display:flex; flex-direction:column; }
+  .profile { margin-top:auto; border-top:1px solid var(--line); padding-top:12px; }
+  .profile .who { display:flex; align-items:center; gap:10px; margin:0 4px 10px; }
+  .profile .av { width:34px; height:34px; border-radius:10px; background:#13222f; display:flex; align-items:center; justify-content:center; font-weight:bold; }
+  .profile button { width:100%; }
   .body { flex:1; min-width:0; }
   header { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px 22px; border-bottom:1px solid var(--line); }
   header h1 { font-size:15px; margin:0; flex:1; min-width:120px; }
@@ -96,7 +101,11 @@
     .app { padding-bottom:72px; }
     aside { position:fixed; top:auto; bottom:0; left:0; right:0; width:auto; height:68px; padding:5px; z-index:10; border-right:0; border-top:1px solid var(--line); }
     .brand { display:none; }
-    nav { flex-direction:row; gap:4px; height:100%; }
+    aside { flex-direction:row; }
+    nav { flex-direction:row; gap:4px; height:100%; flex:1; }
+    .profile { margin:0 0 0 4px; border:0; padding:0; width:64px; }
+    .profile .who { display:none; }
+    .profile button { height:100%; padding:4px 2px; font-size:12px; }
     nav button { flex-direction:column; justify-content:center; gap:3px; font-size:12px; line-height:1.15; padding:4px 2px; text-align:center; min-height:56px; }
     header { padding:10px 12px; }
     header h1 { flex:1 1 100%; font-size:17px; }
@@ -140,6 +149,10 @@
     <button id="navRecords"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Records</button>
     <button id="navReport"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>Monthly Report</button>
   </nav>
+  <div class="profile">
+    <div class="who"><div class="av">A</div>admin</div>
+    <button id="btnLogout">Sign out</button>
+  </div>
 </aside>
 <div class="body">
 <header>
@@ -150,7 +163,6 @@
   <label>Month <select id="monthSel"></select></label>
   <button id="btnExport">Save backup</button>
   <button id="btnImport">Load backup</button>
-  <button id="btnLogout">Sign out</button>
   <input type="file" id="fileIn" accept=".json" class="hidden">
 </div>
 
