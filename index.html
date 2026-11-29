@@ -150,6 +150,7 @@
   <label>Month <select id="monthSel"></select></label>
   <button id="btnExport">Save backup</button>
   <button id="btnImport">Load backup</button>
+  <button id="btnLogout">Sign out</button>
   <input type="file" id="fileIn" accept=".json" class="hidden">
 </div>
 
@@ -214,20 +215,27 @@
 </div></div>
 <script>
 "use strict";
-const LOCKED = {"s":"Renrg6M6PY+XpjGtLM5Hvg==","i":"6KWnd7BoFsq/TlCI","c":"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"};
-let SEED = {"months":{}};
-const KEY = "maligaya_sales_v1";
 const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const MONFULL = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 let state = {months:{}};
 let current = null;
 
 /* ---------- storage ---------- */
-function load() {
-  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.months) return s; } catch (e) {}
-  return JSON.parse(JSON.stringify(SEED));
+let synced = {}; // month -> JSON last stored on the server
+async function api(method, url, body) {
+  const r = await fetch(url, { method, body, headers: { "Content-Type": "application/json" } });
+  if (r.status === 401) { location.reload(); throw 0; }
+  if (!r.ok) throw 0;
+  return r;
 }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+function save() { // sends only the months that changed since the last save
+  const fail = k => { delete synced[k]; alert("Could not save to the server. Check your internet and press the button again."); };
+  for (const k of Object.keys(state.months)) {
+    const j = JSON.stringify(state.months[k]);
+    if (synced[k] !== j) { synced[k] = j; api("PUT", "/api/months/" + k, j).catch(() => fail(k)); }
+  }
+  for (const k of Object.keys(synced)) if (!state.months[k]) { delete synced[k]; api("DELETE", "/api/months/" + k).catch(() => alert("Could not delete from the server.")); }
+}
 
 /* ---------- parsing ---------- */
 const NUM = /\d[\d,]*\.?\d*/g;
@@ -726,25 +734,29 @@ document.getElementById("fileIn").onchange = e => {
 };
 
 
-const un = s => Uint8Array.from(atob(s), x => x.charCodeAt(0));
-async function tryUnlock(pw) {
-  const km = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
-  const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt: un(LOCKED.s), iterations: 300000, hash: "SHA-256" }, km, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
-  const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: un(LOCKED.i) }, key, un(LOCKED.c));
-  SEED = JSON.parse(new TextDecoder().decode(pt));
-}
-document.querySelector("main").hidden = true;
-const gate = document.createElement("div");
-gate.style.cssText = "position:fixed;inset:0;background:#060b12;color:#e8eef4;z-index:99;display:flex;align-items:center;justify-content:center;font-family:Arial,sans-serif";
-gate.innerHTML = '<form style="text-align:center"><h2>Maligaya Sales</h2><p>Type the password to view the data.</p><input type="password" id="gpw" style="font-size:20px;padding:8px" autofocus> <button style="font-size:20px;padding:8px 16px">Open</button><p id="gerr" style="color:#b00"></p></form>';
-document.body.appendChild(gate);
-gate.querySelector("form").onsubmit = async e => {
-  e.preventDefault();
-  try { await tryUnlock(gate.querySelector("#gpw").value); } catch (x) { gate.querySelector("#gerr").textContent = "Wrong password."; return; }
-  gate.remove(); document.querySelector("main").hidden = false;
-  state = load(); if (!Object.keys(state.months).length) state = JSON.parse(JSON.stringify(SEED)); // an empty saved state must not hide the records
+async function start() {
+  const r = await fetch("/api/state");
+  if (r.status === 401) return showLogin();
+  state = await r.json();
+  for (const k in state.months) synced[k] = JSON.stringify(state.months[k]);
+  document.querySelector("main").hidden = false;
   refreshMonths(); show(current ? "Dash" : "Paste");
-};
+}
+function showLogin() {
+  const gate = document.createElement("div");
+  gate.style.cssText = "position:fixed;inset:0;background:#060b12;color:#e8eef4;z-index:99;display:flex;align-items:center;justify-content:center;font-family:Arial,sans-serif";
+  gate.innerHTML = '<form style="text-align:center"><h2>Maligaya Sales</h2><p>Sign in to see the records.</p><p><input id="gu" placeholder="Username" autocomplete="username" style="font-size:20px;padding:8px"></p><p><input type="password" id="gpw" placeholder="Password" autocomplete="current-password" style="font-size:20px;padding:8px"></p><button style="font-size:20px;padding:8px 24px">Sign in</button><p id="gerr" style="color:#f66"></p></form>';
+  document.body.appendChild(gate);
+  gate.querySelector("form").onsubmit = async e => {
+    e.preventDefault();
+    const r = await fetch("/api/login", { method: "POST", body: JSON.stringify({ username: gate.querySelector("#gu").value.trim(), password: gate.querySelector("#gpw").value }) });
+    if (!r.ok) { gate.querySelector("#gerr").textContent = "Wrong username or password."; return; }
+    location.reload();
+  };
+}
+document.getElementById("btnLogout").onclick = async () => { await fetch("/api/logout", { method: "POST" }); location.reload(); };
+document.querySelector("main").hidden = true;
+start();
 </script>
 </body>
 </html>
