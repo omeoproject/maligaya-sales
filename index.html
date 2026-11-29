@@ -71,6 +71,7 @@
   .split { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; align-items:start; }
   .side { max-height:85vh; overflow:auto; position:sticky; top:8px; }
   .side table { font-size:13px; } .side tr[data-d] { cursor:pointer; } .side tr[data-d]:hover td { background:#101d2a; } .side tr.new td { background:#0e2a24; }
+  @media (min-width:901px) { #vPaste .split { grid-template-columns:minmax(0,3fr) minmax(0,2fr); } }
   @media (max-width:900px) { .split { grid-template-columns:1fr; } .side { position:static; max-height:none; } }
   .wk { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:8px 0; border-bottom:1px solid #1d2b3a; }
   .wk input, .wk button { min-height:44px; }
@@ -173,9 +174,11 @@
     <b>Add one day</b>
     <p class="muted">Pick a date. If that day is already saved, its numbers appear so you can correct them. You can also change any day later in Records.</p>
     <label>Date<br><input type="date" id="fDate"></label>
-    <label>Cash<br><input type="number" id="fCash" min="0" step="any" inputmode="decimal"></label>
-    <label>GCash<br><input type="number" id="fGcash" min="0" step="any" inputmode="decimal"></label>
-    <label>Bank<br><input type="number" id="fBank" min="0" step="any" inputmode="decimal"></label>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px;max-width:560px">
+    <label>Cash<br><input type="number" id="fCash" min="0" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
+    <label>GCash<br><input type="number" id="fGcash" min="0" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
+    <label>Bank<br><input type="number" id="fBank" min="0" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
+    </div>
     <label style="display:block">Expenses (like in your notes, e.g. 75 + 235 comi)<br><input type="text" id="fExp" style="width:100%;max-width:420px"></label>
     <p><button class="primary big" id="btnDay">Save this day</button></p>
     <div id="dayMsg"></div>
