@@ -90,8 +90,8 @@ export default {
       const { results } = await env.DB.prepare("SELECT id, day, name, type, kind FROM files WHERE day LIKE ?1 AND part = 0 ORDER BY day").bind(ym[0] + "-%").all();
       return json({ files: results });
     }
-    // key is a day (2026-11-07) or a salary payment ("pay-" + 12 hex)
-    const f = /^\/api\/files\/(\d{4}-\d{2}-\d{2}|pay-[a-f0-9]{12})(?:\/([a-f0-9]{32})\/(\d{1,2}))?$/.exec(path);
+    // key is a day (2026-11-07), a salary payment ("pay-" + 12 hex) or a co-owner expense ("cex-" + 12 hex)
+    const f = /^\/api\/files\/(\d{4}-\d{2}-\d{2}|pay-[a-f0-9]{12}|cex-[a-f0-9]{12})(?:\/([a-f0-9]{32})\/(\d{1,2}))?$/.exec(path);
     if (f && method === "GET" && !f[2]) {
       const { results } = await env.DB.prepare("SELECT id, name, type, kind FROM files WHERE day = ?1 AND part = 0").bind(f[1]).all();
       return json({ files: results });
@@ -153,6 +153,24 @@ export default {
     }
     if (d && method === "DELETE") {
       await env.DB.batch([env.DB.prepare("DELETE FROM document_parts WHERE id = ?1").bind(d[1]), env.DB.prepare("DELETE FROM documents WHERE id = ?1").bind(d[1])]);
+      return json({ ok: true });
+    }
+    if (path === "/api/coexp" && method === "GET") {
+      const [e, fl] = await Promise.all([
+        env.DB.prepare("SELECT id, name, amount, date, note FROM coowner_expenses ORDER BY date DESC, created_at DESC, rowid DESC").all(),
+        env.DB.prepare("SELECT id, day, name, type, kind FROM files WHERE day LIKE 'cex-%' AND part = 0").all()]);
+      return json({ expenses: e.results, files: fl.results });
+    }
+    const x = /^\/api\/coexp\/(cex-[a-f0-9]{12})$/.exec(path);
+    if (x && method === "PUT") {
+      let b; try { b = await req.json(); } catch (e) { b = {}; }
+      const name = String(b.name || "").trim(), note = String(b.note || "").trim(), amount = Number(b.amount);
+      if (!name || name.length > 60 || note.length > 200 || !(amount > 0 && amount < 1e9) || !/^\d{4}-\d{2}-\d{2}$/.test(b.date)) return json({ error: "Bad expense." }, 400);
+      await env.DB.prepare("INSERT INTO coowner_expenses (id, name, amount, date, note) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(id) DO UPDATE SET name = ?2, amount = ?3, date = ?4, note = ?5").bind(x[1], name, amount, b.date, note).run();
+      return json({ ok: true });
+    }
+    if (x && method === "DELETE") {
+      await env.DB.batch([env.DB.prepare("DELETE FROM files WHERE day = ?1").bind(x[1]), env.DB.prepare("DELETE FROM coowner_expenses WHERE id = ?1").bind(x[1])]);
       return json({ ok: true });
     }
     return json({ error: "Not found." }, 404);

@@ -166,6 +166,8 @@
     <button id="navEmp"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Employees</button>
     <button id="navReport"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>Monthly Report</button>
     <button id="navDocs"><svg viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v11H3z"/></svg>Documents</button>
+    <button id="navCx"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>Co-owner Expenses</button>
+    <button id="navCxR"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>Co-owner Report</button>
   </nav>
   <div class="profile">
     <div class="who"><div class="av">A</div>admin</div>
@@ -286,6 +288,33 @@
     <div id="docMsg"></div>
   </div>
   <div class="card"><b>Your documents</b><div id="docList" style="overflow-x:auto"></div></div>
+</section>
+
+<!-- CO-OWNER EXPENSES -->
+<section id="vCx" class="hidden">
+  <div class="card">
+    <b id="cxHead">Add a co-owner expense</b>
+    <p class="muted">Things a co-owner paid for the business, like buying a cage. Add the receipts or papers (images or PDFs, at most 5 MB together). This page does not change the sales reports.</p>
+    <p style="display:flex;flex-wrap:wrap;gap:12px"><label>Co-owner name<br><input type="text" id="cxName" list="cxNames" maxlength="60"></label>
+    <datalist id="cxNames"></datalist>
+    <label>Amount (PHP)<br><input type="number" id="cxAmt" step="any" min="0"></label>
+    <label>Date<br><input type="date" id="cxDate"></label></p>
+    <p><label>What was it for?<br><input type="text" id="cxNote" maxlength="200" style="width:100%;max-width:420px" placeholder="Example: cage for the business"></label></p>
+    <div class="drop" id="cxDrop" tabindex="0">Drop receipts here, click here and press Ctrl+V to paste an image, or <button type="button" id="cxPick">Choose files</button> (you can choose several)</div>
+    <input type="file" id="cxIn" accept="image/*,.pdf" multiple class="hidden">
+    <div id="cxFiles"></div>
+    <p><button class="primary big" id="cxSave">Save expense</button> <button type="button" id="cxCancel" class="hidden">Cancel</button></p>
+    <div id="cxMsg"></div>
+  </div>
+  <div class="card"><b>Totals</b><div id="cxTot"></div></div>
+  <div class="card"><b>Expenses</b> <span class="muted">(newest first)</span><div id="cxList" style="overflow-x:auto"></div></div>
+</section>
+
+<!-- CO-OWNER REPORT -->
+<section id="vCxR" class="hidden">
+  <p class="no-print"><label>Period <select id="cxRSel"></select></label> <button class="primary big" id="cxRPrint">Print / Save as PDF</button>
+  <span class="muted">In the print window choose "Save as PDF" as the printer to make a PDF.</span></p>
+  <div id="cxReport" class="report"></div>
 </section>
 </main>
 </div></div>
@@ -550,10 +579,11 @@ function compute(k) {
 
 /* ---------- views ---------- */
 function show(v) {
-  ["Paste", "Records", "Report", "Dash", "Docs", "Emp"].forEach(n => document.getElementById("v" + n).classList.toggle("hidden", n !== v));
-  [["Dash", "navDash"], ["Paste", "navPaste"], ["Records", "navRecords"], ["Report", "navReport"], ["Docs", "navDocs"], ["Emp", "navEmp"]].forEach(([n, id]) => document.getElementById(id).classList.toggle("on", n === v));
-  document.getElementById("pageTitle").textContent = { Dash: "Dashboard", Paste: "Add Sales", Records: "Records", Report: "Monthly Report", Docs: "Documents", Emp: "Employees" }[v];
-  document.querySelector(".tools").classList.toggle("hidden", v === "Docs" || v === "Emp");
+  ["Paste", "Records", "Report", "Dash", "Docs", "Emp", "Cx", "CxR"].forEach(n => document.getElementById("v" + n).classList.toggle("hidden", n !== v));
+  [["Dash", "navDash"], ["Paste", "navPaste"], ["Records", "navRecords"], ["Report", "navReport"], ["Docs", "navDocs"], ["Emp", "navEmp"], ["Cx", "navCx"], ["CxR", "navCxR"]].forEach(([n, id]) => document.getElementById(id).classList.toggle("on", n === v));
+  document.getElementById("pageTitle").textContent = { Dash: "Dashboard", Paste: "Add Sales", Records: "Records", Report: "Monthly Report", Docs: "Documents", Emp: "Employees", Cx: "Co-owner Expenses", CxR: "Co-owner Report" }[v];
+  document.querySelector(".tools").classList.toggle("hidden", ["Docs", "Emp", "Cx", "CxR"].includes(v));
+  if (v === "Cx" || v === "CxR") loadCx();
   if (v === "Docs") renderDocs();
   if (v === "Paste") renderSide();
   if (v === "Records") renderRecords();
@@ -754,6 +784,8 @@ document.getElementById("navRecords").onclick = () => show("Records");
 document.getElementById("navEmp").onclick = () => show("Emp");
 document.getElementById("navReport").onclick = () => show("Report");
 document.getElementById("navDocs").onclick = () => show("Docs");
+document.getElementById("navCx").onclick = () => show("Cx");
+document.getElementById("navCxR").onclick = () => show("CxR");
 
 /* ---------- documents ---------- */
 const docMsg = (t, ok) => { $("docMsg").innerHTML = t ? `<div class="msg ${ok ? "ok" : "warn"}">${esc(t)}</div>` : ""; };
@@ -1030,8 +1062,109 @@ vw.addEventListener("click", async e => {
   const id = e.target.dataset.fdel;
   if (!id || !confirm("Delete this file?")) return;
   try { await api("DELETE", "/api/file/" + id); } catch (x) { alert("Could not delete the file."); }
-  vw.close(); recFiles = null; renderRecords();
+  vw.close(); recFiles = null;
+  if (!$("vCx").classList.contains("hidden")) loadCx(); else renderRecords();
 });
+
+/* ---------- co-owner expenses (receipts reuse the day-file storage, key "cex-...") ---------- */
+let cx = [], cxSaved = {}, cxEdit = "", cxNew = [], cxWarn = "";
+const cxMsg = (t, ok) => { $("cxMsg").innerHTML = t ? `<div class="msg ${ok ? "ok" : "warn"}">${esc(t)}</div>` : ""; };
+async function loadCx() {
+  try {
+    const r = await (await api("GET", "/api/coexp")).json();
+    cx = r.expenses; cxSaved = {}; for (const f of r.files) (cxSaved[f.day] = cxSaved[f.day] || []).push(f);
+  } catch (e) { $("cxList").innerHTML = "<div class='msg warn'>Could not load the expenses. Check your internet.</div>"; return; }
+  renderCx(); renderCxR();
+}
+function renderCxR() {
+  const months = [...new Set(cx.map(e => e.date.slice(0, 7)))].sort().reverse(), sel = $("cxRSel"), keep = sel.value;
+  sel.innerHTML = `<option value="">All dates</option>` + months.map(m => `<option value="${m}">${MONFULL[+m.slice(5) - 1]} ${m.slice(0, 4)}</option>`).join("");
+  sel.value = months.includes(keep) ? keep : "";
+  const rows = cx.filter(e => e.date.startsWith(sel.value)).sort((a, b) => a.date.localeCompare(b.date)), by = {};
+  for (const e of rows) { const t = by[e.name] || (by[e.name] = { n: 0, sum: 0 }); t.n++; t.sum += e.amount; }
+  const all = rows.reduce((a, e) => a + e.amount, 0), nf = id => (cxSaved[id] || []).length;
+  $("cxReport").innerHTML = `<h1>Maligaya Sales: Co-owner Expenses</h1><div class="sub">${sel.value ? sel.options[sel.selectedIndex].text : "All dates"}. Amounts in PHP. Things co-owners paid for the business. Not included in the monthly sales report.</div>` +
+    `<h2>Summary per co-owner</h2>` + (rows.length ? `<table><tr><th>Co-owner</th><th class="n">Expenses</th><th class="n">Total</th></tr>` +
+    Object.keys(by).sort().map(n => `<tr><td>${esc(n)}</td><td class="n">${by[n].n}</td><td class="n">${fmt(by[n].sum)}</td></tr>`).join("") +
+    `<tr class="tot"><td>ALL CO-OWNERS</td><td class="n">${rows.length}</td><td class="n">${fmt(all)}</td></tr></table>` +
+    `<h2>Details</h2><table><tr><th>Date</th><th>Co-owner</th><th>What for</th><th class="n">Amount</th><th class="n">Receipts</th></tr>` +
+    rows.map(e => `<tr><td>${esc(e.date)}</td><td>${esc(e.name)}</td><td>${esc(e.note)}</td><td class="n">${fmt(e.amount)}</td><td class="n">${nf(e.id)}</td></tr>`).join("") +
+    `<tr class="tot"><td colspan="3">TOTAL</td><td class="n">${fmt(all)}</td><td></td></tr></table>` : `<p>No co-owner expenses for this period.</p>`) +
+    `<div class="sign"><div>Prepared by</div><div>Checked by</div></div>`;
+}
+$("cxRSel").onchange = renderCxR;
+$("cxRPrint").onclick = () => window.print();
+function renderCx() {
+  const by = {}; let all = 0; for (const e of cx) { by[e.name] = (by[e.name] || 0) + e.amount; all += e.amount; }
+  $("cxTot").innerHTML = "<table>" + Object.keys(by).sort().map(n => `<tr><td>${esc(n)}</td><td class="n">${fmt(by[n])}</td></tr>`).join("") + `<tr class="tot"><td>ALL CO-OWNERS</td><td class="n">${fmt(all)}</td></tr></table>`;
+  $("cxNames").innerHTML = Object.keys(by).map(n => `<option value="${esc(n)}">`).join("");
+  $("cxList").innerHTML = !cx.length ? "<p class='muted'>No expenses yet.</p>" :
+    "<table><tr><th>Date</th><th>Co-owner</th><th>What for</th><th class='n'>Amount</th><th>Files</th><th></th></tr>" + cx.map(e => {
+      const n = (cxSaved[e.id] || []).length;
+      return `<tr><td>${esc(e.date)}</td><td>${esc(e.name)}</td><td>${esc(e.note)}</td><td class="n">${fmt(e.amount)}</td><td>${n ? `<button type="button" data-cxview="${e.id}">View ${n} file${n > 1 ? "s" : ""}</button>` : "none"}</td>` +
+        `<td style="white-space:nowrap"><button type="button" data-cxedit="${e.id}">Edit</button> <button class="danger" data-cxdel="${e.id}">Delete</button></td></tr>`;
+    }).join("") + "</table>";
+  renderCxFiles();
+}
+function renderCxFiles() {
+  $("cxFiles").innerHTML = (cxWarn ? `<div class="msg warn">${esc(cxWarn.trim())}</div>` : "") +
+    (cxSaved[cxEdit] || []).map(f => `<div class="fi">${thumb("/api/file/" + f.id, f.type)}<span>${esc(f.name)}</span> <button type="button" data-cxfdel="${f.id}">Delete</button></div>`).join("") +
+    cxNew.map((f, i) => `<div class="fi">${thumb(blobUrl(f), f.type)}<span>${esc(f.name || "pasted image")} (${sizeMB(f.size)}, not saved yet)</span> <button type="button" data-cxun="${i}">Remove</button></div>`).join("");
+}
+function cxAdd(list) {
+  cxWarn = "";
+  for (const f of list) {
+    if (!/^image\/|^application\/pdf$/.test(f.type)) cxWarn += `${f.name}: only images and PDFs.\n`;
+    else if (!f.size) cxWarn += `${f.name || "Pasted image"} is empty, try again.\n`;
+    else if (cxNew.reduce((a, x) => a + x.size, 0) + f.size > MAXB) cxWarn += `${f.name} is too big: the limit is 5 MB for all files together.\n`;
+    else { f.kind = "expense"; cxNew.push(f); }
+  }
+  renderCxFiles();
+}
+function cxReset() {
+  cxEdit = ""; cxNew = []; cxWarn = "";
+  $("cxName").value = ""; $("cxAmt").value = ""; $("cxNote").value = ""; $("cxDate").value = new Date().toLocaleDateString("en-CA");
+  $("cxHead").textContent = "Add a co-owner expense"; $("cxSave").textContent = "Save expense"; $("cxCancel").classList.add("hidden");
+}
+$("cxPick").onclick = () => $("cxIn").click();
+$("cxIn").onchange = e => { cxAdd([...e.target.files]); e.target.value = ""; };
+$("cxDrop").onclick = () => $("cxDrop").focus();
+$("cxDrop").onpaste = e => cxAdd([...e.clipboardData.files]);
+$("cxDrop").ondragover = e => { e.preventDefault(); $("cxDrop").classList.add("over"); };
+$("cxDrop").ondragleave = () => $("cxDrop").classList.remove("over");
+$("cxDrop").ondrop = e => { e.preventDefault(); $("cxDrop").classList.remove("over"); cxAdd([...e.dataTransfer.files]); };
+$("cxCancel").onclick = () => { cxReset(); cxMsg(""); renderCxFiles(); };
+$("cxSave").onclick = async () => {
+  const name = $("cxName").value.trim(), amount = parseFloat($("cxAmt").value), date = $("cxDate").value, note = $("cxNote").value.trim();
+  if (!name || !(amount > 0) || !date) return cxMsg("Type the co-owner name, an amount above 0, and the date.");
+  const id = cxEdit || "cex-" + [...crypto.getRandomValues(new Uint8Array(6))].map(b => b.toString(16).padStart(2, "0")).join("");
+  $("cxSave").disabled = true;
+  try { await api("PUT", "/api/coexp/" + id, JSON.stringify({ name, amount, date, note })); }
+  catch (e) { $("cxSave").disabled = false; return cxMsg("Could not save. Check your internet and try again."); }
+  let upFail = false;
+  try { for (const f of cxNew) await uploadOne(id, f); } catch (e) { upFail = true; }
+  $("cxSave").disabled = false; cxReset();
+  cxMsg(upFail ? "The expense was saved, but a file could not be uploaded. Press Edit on it and add the file again." : "Saved.", !upFail);
+  loadCx();
+};
+$("vCx").addEventListener("click", async e => {
+  const d = e.target.dataset, find = id => cx.find(x => x.id === id);
+  if (d.cxview) { (recFiles = recFiles || {})[d.cxview] = cxSaved[d.cxview]; showFiles(d.cxview); }
+  if (d.cxedit) {
+    const x = find(d.cxedit); cxReset(); cxEdit = x.id; cxNew = [];
+    $("cxName").value = x.name; $("cxAmt").value = x.amount; $("cxDate").value = x.date; $("cxNote").value = x.note;
+    $("cxHead").textContent = "Change this expense"; $("cxSave").textContent = "Save changes"; $("cxCancel").classList.remove("hidden");
+    cxMsg(""); renderCxFiles(); window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  if (d.cxdel) {
+    const x = find(d.cxdel), n = (cxSaved[x.id] || []).length;
+    if (!confirm(`Delete ${x.name}'s expense "${x.note || x.date}" (${fmt(x.amount)})${n ? ` and its ${n} file(s)` : ""}? This cannot be undone.`)) return;
+    try { await api("DELETE", "/api/coexp/" + x.id); if (cxEdit === x.id) cxReset(); loadCx(); } catch (err) { alert("Could not delete the expense."); }
+  }
+  if (d.cxun !== undefined) { cxNew.splice(+d.cxun, 1); renderCxFiles(); }
+  if (d.cxfdel && confirm("Delete this file?")) { try { await api("DELETE", "/api/file/" + d.cxfdel); } catch (err) { alert("Could not delete the file."); } await loadCx(); }
+});
+cxReset();
 
 document.getElementById("dailyTable").addEventListener("change", e => {
   const t = e.target, d = t.dataset.day; if (!d) return;
