@@ -158,6 +158,7 @@
     <button id="navDash"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10H3z"/></svg>Dashboard</button>
     <button id="navPaste"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Add Sales</button>
     <button id="navRecords"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Records</button>
+    <button id="navEmp"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Employees</button>
     <button id="navReport"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>Monthly Report</button>
   </nav>
   <div class="profile">
@@ -189,7 +190,17 @@
     <label>GCash<br><input type="number" id="fGcash" min="0" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
     <label>Bank<br><input type="number" id="fBank" min="0" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
     </div>
-    <label style="display:block">Expenses (like in your notes, e.g. 75 + 235 comi)<br><input type="text" id="fExp" style="width:100%;max-width:420px"></label>
+    <b style="display:block;margin-top:8px">Expenses <span class="muted">(type one or more amounts in each box, e.g. 75 + 235)</span></b>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;max-width:560px">
+    <label>Commission<br><input type="text" id="fx_commission" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
+    <label>Bills (electric, water, internet)<br><input type="text" id="fx_bills" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
+    <label>Rent<br><input type="text" id="fx_rent" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
+    <label>Other expenses<br><input type="text" id="fx_others" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
+    </div>
+    <div style="max-width:560px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line)">
+    <label>Salary paid today<br><input type="text" id="fx_salary" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
+    <p class="muted" style="margin:4px 0 0">Recorded only. The weekly salary is already subtracted from your net.</p>
+    </div>
     <div style="margin-top:12px"><b>Written sales or receipt (optional, image or PDF, at most 5 MB together)</b>
       <div class="drop" id="drop" tabindex="0">Drop files here, click here and press Ctrl+V to paste an image, or <button type="button" id="btnPick">Choose files</button></div>
       <input type="file" id="dayFiles" accept="image/*,.pdf" multiple class="hidden">
@@ -212,6 +223,14 @@
 
 <!-- DASHBOARD -->
 <section id="vDash" class="hidden"><div id="dash"></div></section>
+<section id="vEmp" class="hidden">
+  <div class="card">
+    <b>Employees</b>
+    <p class="muted">Add the people you pay. They appear in the Salary payments list in Records.</p>
+    <p><input type="text" id="empName" placeholder="Employee name" maxlength="60" style="width:min(360px,100%);padding:11px 14px;font-size:15px"> <button class="primary" id="empAdd">Add employee</button></p>
+    <div id="empList"></div>
+  </div>
+</section>
 
 <!-- RECORDS -->
 <section id="vRecords" class="hidden">
@@ -229,6 +248,12 @@
   <div class="card">
     <b>Salary and owner contributions (abono)</b>
     <div id="payTable" style="overflow-x:auto"></div>
+  </div>
+  <div class="card">
+    <b>Salary payments (money paid out to employees)</b>
+    <p class="muted">A log of salary paid in Cash, from GCash or from Bank. It does not change the sales, expenses or salary totals.</p>
+    <div id="spForm"></div>
+    <div id="spTable" style="overflow-x:auto"></div>
   </div>
   <div class="card">
     <button class="danger" id="btnDelMonth">Delete this whole month</button>
@@ -283,6 +308,24 @@ function expenseTotal(text) {
     t += parseFloat(m[0].replace(/,/g, ""));
   }
   return t;
+}
+
+// Expense categories. "salary" is tracked here but never counted in Expenses (same rule as before).
+const CATS = [["commission", "Commission"], ["bills", "Bills"], ["rent", "Rent"], ["others", "Others"], ["salary", "Salary"]];
+const KEYWORDS = [["salary", "salary"], ["comi", "commission"], ["bill", "bills"], ["rent", "rent"]];
+function splitExpenses(text) { // each amount goes to the category named within 12 characters after it, else Others
+  const c = { commission: 0, bills: 0, rent: 0, others: 0, salary: 0 }; let m; const re = /\d[\d,]*\.?\d*/g;
+  while ((m = re.exec(text))) {
+    const after = text.slice(re.lastIndex, re.lastIndex + 12).toLowerCase(), hit = KEYWORDS.find(k => after.includes(k[0]));
+    c[hit ? hit[1] : "others"] += parseFloat(m[0].replace(/,/g, ""));
+  }
+  return c;
+}
+const spend = c => c.commission + c.bills + c.rent + c.others;
+function catsOf(r) { // days saved before categories existed are sorted from their note
+  if (r.cats) return r.cats;
+  const c = splitExpenses(r.note || "");
+  return Math.abs(spend(c) - r.exp) < 0.01 ? c : { ...c, commission: 0, bills: 0, rent: 0, others: r.exp };
 }
 
 function parseNotes(text) {
@@ -487,13 +530,14 @@ function compute(k) {
 
 /* ---------- views ---------- */
 function show(v) {
-  ["Paste", "Records", "Report", "Dash"].forEach(n => document.getElementById("v" + n).classList.toggle("hidden", n !== v));
-  [["Dash", "navDash"], ["Paste", "navPaste"], ["Records", "navRecords"], ["Report", "navReport"]].forEach(([n, id]) => document.getElementById(id).classList.toggle("on", n === v));
-  document.getElementById("pageTitle").textContent = { Dash: "Dashboard", Paste: "Add Sales", Records: "Records", Report: "Monthly Report" }[v];
+  ["Paste", "Records", "Report", "Dash", "Emp"].forEach(n => document.getElementById("v" + n).classList.toggle("hidden", n !== v));
+  [["Dash", "navDash"], ["Paste", "navPaste"], ["Records", "navRecords"], ["Report", "navReport"], ["Emp", "navEmp"]].forEach(([n, id]) => document.getElementById(id).classList.toggle("on", n === v));
+  document.getElementById("pageTitle").textContent = { Dash: "Dashboard", Paste: "Add Sales", Records: "Records", Report: "Monthly Report", Emp: "Employees" }[v];
   if (v === "Paste") renderSide();
   if (v === "Records") renderRecords();
   if (v === "Report") renderReport();
   if (v === "Dash") renderDash();
+  if (v === "Emp") renderEmp();
 }
 function refreshMonths() {
   const sel = document.getElementById("monthSel");
@@ -508,18 +552,19 @@ function renderRecords() {
   if (!current) { box.innerHTML = "<p class='muted'>No records yet. Paste your notes first.</p>"; pay.innerHTML = ""; renderWeeks(); document.getElementById("dayWarn").innerHTML=""; return; }
   const m = state.months[current], c = compute(current), p = keyParts(current);
   document.getElementById("recTitle").textContent = `${MONFULL[p.mo]} ${p.y}`;
-  let h = "<table><tr><th>Date</th><th>Week</th><th class='n'>Cash</th><th class='n'>GCash</th><th class='n'>Bank</th><th class='n'>Total</th><th class='n'>Expenses</th><th>Expense notes</th><th>Files</th><th></th></tr>";
+  let h = `<table><tr><th>Date</th><th>Week</th><th class='n'>Cash</th><th class='n'>GCash</th><th class='n'>Bank</th><th class='n'>Total</th>${CATS.map(([, t]) => `<th class='n'>${t}</th>`).join("")}<th class='n'>Expenses</th><th>Expense notes</th><th>Files</th><th></th></tr>`;
   c.dayNums.forEach(d => {
-    const r = m.days[d];
+    const r = m.days[d], rc = catsOf(r);
     h += `<tr><td>${MON[p.mo]} ${d}</td><td>${weekOf(current, d) + 1}</td>` +
       ["cash", "gcash", "bank"].map(f => `<td><input type="number" data-day="${d}" data-f="${f}" value="${r[f]}"></td>`).join("") +
       `<td class="n">${fmt(r.cash + r.gcash + r.bank)}</td>` +
-      `<td><input type="number" data-day="${d}" data-f="exp" value="${r.exp}"></td>` +
+      CATS.map(([k]) => `<td><input type="number" step="any" min="0" data-day="${d}" data-cat="${k}" value="${rc[k]}"></td>`).join("") +
+      `<td class="n">${fmt(r.exp)}</td>` +
       `<td><input type="text" class="note" data-day="${d}" data-f="note" value="${esc(r.note)}"></td>` +
       `<td>${(recFiles && recFiles[d] || []).map(f => `<span class="fi">${thumb("/api/file/" + f.id, f.type)}<button type="button" class="danger" data-rfdel="${f.id}" title="Delete ${esc(f.name)}">x</button></span>`).join(" ")} <button type="button" data-rfadd="${d}">Add files</button></td>` +
       `<td><button class="danger" data-del="${d}">x</button></td></tr>`;
   });
-  h += `<tr class="tot"><td colspan="2">TOTAL</td><td class="n">${fmt(c.tot.cash)}</td><td class="n">${fmt(c.tot.gcash)}</td><td class="n">${fmt(c.tot.bank)}</td><td class="n">${fmt(c.tot.sales)}</td><td class="n">${fmt(c.tot.exp)}</td><td colspan="3"></td></tr></table>`;
+  h += `<tr class="tot"><td colspan="2">TOTAL</td><td class="n">${fmt(c.tot.cash)}</td><td class="n">${fmt(c.tot.gcash)}</td><td class="n">${fmt(c.tot.bank)}</td><td class="n">${fmt(c.tot.sales)}</td>${CATS.map(([k]) => `<td class="n">${fmt(sum(c.dayNums.map(d => catsOf(m.days[d])[k])))}</td>`).join("")}<td class="n">${fmt(c.tot.exp)}</td><td colspan="3"></td></tr></table>`;
   box.innerHTML = h;
   if (!recFiles || recKey !== current) { recFiles = null; loadRecFiles(current); }
   renderWeeks();
@@ -537,6 +582,34 @@ function renderRecords() {
   });
   t += "</table>";
   pay.innerHTML = c.emp.length ? t : "<p class='muted'>No salary section was found in the pasted notes.</p>";
+  renderPayments(m, c);
+}
+
+// Salary payments are a log in m.payments: [{name, amount, src, date, note}]. They never feed compute().
+const empNames = c => [...new Set([...(state.employees || []), ...c.emp])]; // saved employees + names from salary notes
+function payStatus(m, c) {
+  return empNames(c).map(n => {
+    const due = sum((m.payroll || []).map(x => x.sal[n] || 0)), paid = sum((m.payments || []).filter(x => x.name === n).map(x => x.amount));
+    return { n, due, paid, left: due - paid };
+  });
+}
+function renderPayments(m, c) {
+  // a dropdown (same look as the GCash/Bank one) when salary names exist, else a plain text box
+  const who = empNames(c).length ? `<select id="spName">${empNames(c).map(n => `<option>${esc(n)}</option>`).join("")}</select>` : `<input type="text" id="spName" placeholder="Employee name">`;
+  document.getElementById("spForm").innerHTML = `${who}
+    <input id="spAmt" type="number" step="any" min="0" placeholder="Amount paid">
+    <select id="spSrc"><option>Cash</option><option>GCash</option><option>Bank</option></select>
+    <input id="spDate" type="date" value="${current}-01">
+    <input id="spNote" type="text" placeholder="Note (optional)">
+    <button id="spAdd">Add payment</button>`;
+  const st = payStatus(m, c), pays = m.payments || [];
+  let h = empNames(c).length ? "<table><tr><th>Employee</th><th class='n'>Salary due</th><th class='n'>Paid</th><th class='n'>Remaining</th></tr>" +
+    st.map(s => `<tr><td>${esc(s.n)}</td><td class="n">${fmt(s.due)}</td><td class="n">${fmt(s.paid)}</td><td class="n">${fmt(s.left)}${s.left < -0.01 ? " <span class='neg'>paid more than due</span>" : ""}</td></tr>`).join("") + "</table>" : "";
+  const known = new Set(empNames(c)), other = pays.filter(x => !known.has(x.name));
+  if (other.length) h += `<div class="msg warn">${other.length} payment(s) are for a name not in the salary notes: ${esc([...new Set(other.map(x => x.name))].join(", "))}. Check the spelling.</div>`;
+  h += pays.length ? "<table><tr><th>Date</th><th>Employee</th><th class='n'>Amount</th><th>From</th><th>Note</th><th>Files</th><th></th></tr>" +
+    pays.map((x, i) => `<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td class="n">${fmt(x.amount)}</td><td>${esc(x.src)}</td><td>${esc(x.note)}</td><td>${(recFiles && recFiles["pay-" + x.id] || []).map(f => `<span class="fi">${thumb("/api/file/" + f.id, f.type)}<button type="button" class="danger" data-rfdel="${f.id}" title="Delete ${esc(f.name)}">x</button></span>`).join(" ")} <button type="button" data-rfadd="pay-${x.id}">Add files</button></td><td><button class="danger" data-spdel="${i}">x</button></td></tr>`).join("") + "</table>" : "<p class='muted'>No salary payments recorded yet.</p>";
+  document.getElementById("spTable").innerHTML = h;
 }
 
 function renderDash() {
@@ -627,6 +700,20 @@ function renderReport() {
       h += `<tr><td>${esc(w.label)}</td>${c.emp.map(n => `<td class="n">${fmt(pr.sal[n] || 0)}</td>`).join("")}<td class="n">${fmt(w.sal)}</td></tr>`; });
     h += `<tr class="tot"><td>Month</td>${c.emp.map(n => `<td class="n">${fmt(sum((m.payroll||[]).map(x => x.sal[n] || 0)))}</td>`).join("")}<td class="n">${fmt(T.sal)}</td></tr></table>`;
   }
+  if ((m.payments || []).length) {
+    h += `<h2>Salary Payments</h2><table><tr><th>Employee</th><th class="n">Salary due</th><th class="n">Paid</th><th class="n">Remaining</th></tr>` +
+      payStatus(m, c).map(s => `<tr><td>${esc(s.n)}</td><td class="n">${fmt(s.due)}</td><td class="n">${fmt(s.paid)}</td><td class="n">${nc(s.left)}</td></tr>`).join("") + `</table>` +
+      `<table><tr><th>Date</th><th>Employee</th><th class="n">Amount</th><th>Paid from</th><th>Note</th></tr>` +
+      m.payments.map(x => `<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td class="n">${fmt(x.amount)}</td><td>${esc(x.src)}</td><td>${esc(x.note)}</td></tr>`).join("") + `</table>`;
+    const extra = payStatus(m, c).filter(s => s.left < -0.01).map(s => s.n);
+    if (extra.length) h += `<div class="note"><b>Check:</b> ${esc(extra.join(", "))}: paid more than the salary due.</div>`;
+  }
+
+  { const tc = k => sum(c.dayNums.map(d => catsOf(m.days[d])[k]));
+    h += `<h2>Expenses by Category</h2><table><tr><th>Category</th><th class="n">Amount</th></tr>` +
+      CATS.filter(([k]) => k !== "salary").map(([k, t]) => `<tr><td>${t}</td><td class="n">${fmt(tc(k))}</td></tr>`).join("") +
+      `<tr class="tot"><td>Total expenses</td><td class="n">${fmt(T.exp)}</td></tr></table>`;
+    if (tc("salary")) h += `<div class="note">Salary written in the expense notes (${fmt(tc("salary"))}) is not counted as an expense.</div>`; }
 
   h += `<h2 class="pb">Daily Log</h2><table><tr><th>Date</th><th class="n">Cash</th><th class="n">GCash</th><th class="n">Bank</th><th class="n">Total</th><th class="n">Expenses</th></tr>`;
   c.dayNums.forEach(d => { const r = m.days[d];
@@ -642,6 +729,7 @@ function renderReport() {
 document.getElementById("navDash").onclick = () => show("Dash");
 document.getElementById("navPaste").onclick = () => show("Paste");
 document.getElementById("navRecords").onclick = () => show("Records");
+document.getElementById("navEmp").onclick = () => show("Emp");
 document.getElementById("navReport").onclick = () => show("Report");
 document.getElementById("btnPrint").onclick = () => window.print();
 document.getElementById("monthSel").onchange = e => {
@@ -681,12 +769,14 @@ function confirmAdd() {
 };
 /* ---------- one-day form ---------- */
 const $ = id => document.getElementById(id);
+const catTotal = id => numsOf($(id).value).reduce((a, b) => a + b, 0);
+const setCatInputs = c => CATS.forEach(([k]) => { $("fx_" + k).value = c[k] || ""; });
 const dayOf = () => { const [y, m, d] = $("fDate").value.split("-").map(Number); return { y, mo: m - 1, d, k: keyOf(y, m - 1) }; };
 $("fDate").value = new Date().toLocaleDateString("en-CA");
 $("fDate").onchange = () => {   // load an existing day so it can be corrected
   if (!$("fDate").value) return;
   const t = dayOf(), r = state.months[t.k] && state.months[t.k].days[t.d];
-  $("fCash").value = r ? r.cash : ""; $("fGcash").value = r ? r.gcash : ""; $("fBank").value = r ? r.bank : ""; $("fExp").value = r ? r.note : "";
+  $("fCash").value = r ? r.cash : ""; $("fGcash").value = r ? r.gcash : ""; $("fBank").value = r ? r.bank : ""; setCatInputs(r ? catsOf(r) : {});
   $("dayMsg").innerHTML = r ? `<div class="msg ok">This day is already saved. Change the numbers and press Save to correct it.</div>` : "";
 };
 document.getElementById("side").onclick = e => {
@@ -700,16 +790,18 @@ $("btnDay").onclick = () => {
   if (!$("fDate").value) return bad("Please pick a date.");
   const n = id => parseFloat($(id).value) || 0, cash = n("fCash"), gcash = n("fGcash"), bank = n("fBank");
   if (cash < 0 || gcash < 0 || bank < 0) return bad("Amounts cannot be negative.");
-  if (!$("fCash").value && !$("fGcash").value && !$("fBank").value && !$("fExp").value.trim()) return bad("Type at least one amount.");
+  if (!$("fCash").value && !$("fGcash").value && !$("fBank").value && !CATS.some(([k]) => $("fx_" + k).value.trim())) return bad("Type at least one amount.");
   const t = dayOf(), old = state.months[t.k] && state.months[t.k].days[t.d];
   if (old && !confirm(`${MON[t.mo]} ${t.d} is already saved. Replace it?`)) return;
   if (!cash && !gcash && !bank && !confirm("Cash, GCash and Bank are all 0. Save anyway?")) return;
-  const m = state.months[t.k] || (state.months[t.k] = { days: {}, ranges: [], payroll: [] }), note = $("fExp").value.trim();
-  m.days[t.d] = { cash, gcash, bank, exp: expenseTotal(note), note, total: null };
+  const m = state.months[t.k] || (state.months[t.k] = { days: {}, ranges: [], payroll: [] });
+  const cats = {}; CATS.forEach(([k]) => { cats[k] = catTotal("fx_" + k); });
+  const note = CATS.filter(([k]) => $("fx_" + k).value.trim()).map(([k]) => `${$("fx_" + k).value.trim()} ${k}`).join(", ");
+  m.days[t.d] = { cash, gcash, bank, exp: spend(cats), note, cats, total: null };
   save(); current = t.k; refreshMonths();
   uploadPending();
   justAdded = [t.k + "-" + t.d]; renderSide();
-  box.innerHTML = `<div class="msg ok">Saved ${MON[t.mo]} ${t.d}: sales ${fmt(cash + gcash + bank)}, expenses ${fmt(expenseTotal(note))}.</div>` +
+  box.innerHTML = `<div class="msg ok">Saved ${MON[t.mo]} ${t.d}: sales ${fmt(cash + gcash + bank)}, expenses ${fmt(spend(cats))}.</div>` +
     `<p><button onclick="show('Dash')">Open Dashboard</button> <button onclick="show('Records')">Check it in Records</button> <button onclick="show('Report')">Open Monthly Report</button></p>`;
   box.scrollIntoView({ behavior: "smooth", block: "center" });
 };
@@ -773,6 +865,7 @@ async function loadRecFiles(k) {
   try {
     const list = (await (await api("GET", `/api/files?month=${p.y}-${String(p.mo + 1).padStart(2, "0")}`)).json()).files;
     recFiles = {}; recKey = k; for (const f of list) (recFiles[+f.day.slice(8)] = recFiles[+f.day.slice(8)] || []).push(f);
+    for (const x of state.months[k].payments || []) recFiles["pay-" + x.id] = (await (await api("GET", "/api/files/pay-" + x.id)).json()).files;
   } catch (e) { recFiles = {}; recKey = k; }
   if (current === k) renderRecords();
 }
@@ -817,9 +910,9 @@ $("rmUpload").onclick = async () => {
   $("rmUpload").disabled = false; recFiles = null; renderRecords();
 };
 function openRecModal(d) {
-  const p = keyParts(current);
-  rmDay = `${p.y}-${String(p.mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`; rmFiles = []; rmWarn = "";
-  $("rmTitle").textContent = `Add files for ${MON[p.mo]} ${d} (optional, image or PDF, at most 5 MB together)`;
+  const p = keyParts(current), pay = String(d).startsWith("pay-");
+  rmDay = pay ? d : `${p.y}-${String(p.mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`; rmFiles = []; rmWarn = "";
+  $("rmTitle").textContent = `Add files for ${pay ? "this salary payment" : MON[p.mo] + " " + d} (optional, image or PDF, at most 5 MB together)`;
   rmRender(); rm.showModal();
 }
 
@@ -838,9 +931,14 @@ document.addEventListener("click", e => {
 
 document.getElementById("dailyTable").addEventListener("change", e => {
   const t = e.target, d = t.dataset.day; if (!d) return;
-  const r = state.months[current].days[d], f = t.dataset.f;
-  r[f] = f === "note" ? t.value : (parseFloat(t.value) || 0);
-  if (f === "note") r.exp = expenseTotal(t.value) || r.exp;
+  const r = state.months[current].days[d], f = t.dataset.f, k = t.dataset.cat;
+  if (k) { // a category amount: keep the total and the note in step
+    r.cats = { ...catsOf(r), [k]: Math.max(parseFloat(t.value) || 0, 0) };
+    r.exp = spend(r.cats); r.note = CATS.filter(([x]) => r.cats[x]).map(([x]) => `${r.cats[x]} ${x}`).join(", ");
+  } else {
+    r[f] = f === "note" ? t.value : (parseFloat(t.value) || 0);
+    if (f === "note" && expenseTotal(t.value)) { r.exp = expenseTotal(t.value); r.cats = splitExpenses(t.value); }
+  }
   r.total = null; save(); renderRecords();
 });
 document.getElementById("dailyTable").addEventListener("click", async e => {
@@ -856,6 +954,23 @@ document.getElementById("payTable").addEventListener("change", e => {
   while (m.payroll.length <= i) m.payroll.push({ label: "", sal: {}, abono: {} });
   m.payroll[i][t.dataset.kind][t.dataset.name] = parseFloat(t.value) || 0;
   save(); renderRecords();
+});
+document.getElementById("spForm").addEventListener("click", e => {
+  if (e.target.id !== "spAdd") return;
+  const v = id => document.getElementById(id).value, name = v("spName").trim(), amount = parseFloat(v("spAmt"));
+  if (!name || !(amount > 0) || !v("spDate")) { alert("Please enter the employee name, an amount above zero, and the date."); return; }
+  const m = state.months[current]; (m.payments = m.payments || []).push({ id: crypto.randomUUID().replace(/-/g, "").slice(0, 12), name, amount, src: v("spSrc"), date: v("spDate"), note: v("spNote").trim() });
+  save(); renderRecords();
+});
+document.getElementById("spTable").addEventListener("click", async e => {
+  const t = e.target.dataset;
+  if (t.rfadd) { openRecModal(t.rfadd); return; }
+  if (t.rfdel) { if (confirm("Delete this file?")) { try { await api("DELETE", "/api/file/" + t.rfdel); } catch (x) { alert("Could not delete the file."); } recFiles = null; renderRecords(); } return; }
+  if (t.spdel !== undefined && confirm("Delete this payment and its files?")) {
+    const [x] = state.months[current].payments.splice(t.spdel, 1);
+    try { for (const f of (recFiles && recFiles["pay-" + x.id]) || []) await api("DELETE", "/api/file/" + f.id); } catch (err) { /* orphan files are harmless */ }
+    save(); recFiles = null; renderRecords();
+  }
 });
 document.getElementById("weekEd").addEventListener("change", e => {
   const t = e.target, i = t.dataset.wk; if (i === undefined || !t.value) return;
@@ -902,6 +1017,25 @@ document.getElementById("fileIn").onchange = e => {
   rd.readAsText(f);
 };
 
+
+/* ---------- employees ---------- */
+function renderEmp() {
+  const list = state.employees || [];
+  document.getElementById("empList").innerHTML = list.length ? "<table><tr><th>Name</th><th></th></tr>" +
+    list.map((n, i) => `<tr><td>${esc(n)}</td><td><button class="danger" data-empdel="${i}">x</button></td></tr>`).join("") + "</table>" : "<p class='muted'>No employees yet.</p>";
+}
+function saveEmp() { api("PUT", "/api/employees", JSON.stringify(state.employees)).catch(() => alert("Could not save the employees. Check your internet and try again.")); renderEmp(); }
+document.getElementById("empAdd").onclick = () => {
+  const el = document.getElementById("empName"), n = el.value.trim(); if (!n) return;
+  state.employees = state.employees || [];
+  if (state.employees.some(x => x.toLowerCase() === n.toLowerCase())) { alert(n + " is already in the list."); return; }
+  state.employees.push(n); state.employees.sort(); el.value = ""; saveEmp();
+};
+document.getElementById("empName").onkeydown = e => { if (e.key === "Enter") document.getElementById("empAdd").click(); };
+document.getElementById("empList").onclick = e => {
+  const i = e.target.dataset.empdel;
+  if (i !== undefined && confirm("Remove this employee from the list? Past salary and payments stay as they are.")) { state.employees.splice(i, 1); saveEmp(); }
+};
 
 async function start() {
   const r = await fetch("/api/state");

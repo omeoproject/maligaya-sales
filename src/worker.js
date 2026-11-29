@@ -62,7 +62,14 @@ export default {
     if (path === "/api/state" && method === "GET") {
       const { results } = await env.DB.prepare("SELECT ym, data FROM months").all();
       const months = {}; for (const r of results) months[r.ym] = JSON.parse(r.data);
-      return json({ months });
+      const emp = await env.DB.prepare("SELECT name FROM employees ORDER BY name").all();
+      return json({ months, employees: emp.results.map(r => r.name) });
+    }
+    if (path === "/api/employees" && method === "PUT") {
+      let names; try { names = await req.json(); } catch (e) { names = null; }
+      if (!Array.isArray(names) || names.length > 100 || names.some(n => typeof n !== "string" || !n.trim() || n.length > 60)) return json({ error: "Bad employee list." }, 400);
+      await env.DB.batch([env.DB.prepare("DELETE FROM employees"), ...[...new Set(names.map(n => n.trim()))].map(n => env.DB.prepare("INSERT INTO employees (name) VALUES (?1)").bind(n))]);
+      return json({ ok: true });
     }
     const m = /^\/api\/months\/(\d{4}-\d{1,2})$/.exec(path);
     if (m && method === "PUT") {
@@ -81,7 +88,8 @@ export default {
       const { results } = await env.DB.prepare("SELECT id, day, name, type FROM files WHERE day LIKE ?1 AND part = 0 ORDER BY day").bind(ym[0] + "-%").all();
       return json({ files: results });
     }
-    const f = /^\/api\/files\/(\d{4}-\d{2}-\d{2})(?:\/([a-f0-9]{32})\/(\d{1,2}))?$/.exec(path);
+    // key is a day (2026-11-07) or a salary payment ("pay-" + 12 hex)
+    const f = /^\/api\/files\/(\d{4}-\d{2}-\d{2}|pay-[a-f0-9]{12})(?:\/([a-f0-9]{32})\/(\d{1,2}))?$/.exec(path);
     if (f && method === "GET" && !f[2]) {
       const { results } = await env.DB.prepare("SELECT id, name, type FROM files WHERE day = ?1 AND part = 0").bind(f[1]).all();
       return json({ files: results });
