@@ -561,7 +561,9 @@ function renderWeeks() {
   if (!current) { el.innerHTML = "<p class='muted'>No records yet.</p>"; return; }
   const { y, mo } = keyParts(current), dim = daysIn(current), iso = d => `${y}-${String(mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
   const pick = (v, i, f) => `<input type="date" min="${iso(1)}" max="${iso(dim)}" value="${iso(Math.min(Math.max(v, 1), dim))}" data-wk="${i}" data-f="${f}">`;
-  el.innerHTML = effRanges(current).map((r, i) => `<div class="wk"><b>Week ${i + 1}</b> <span>from ${pick(r.a, i, "a")}</span> <span>to ${pick(r.b, i, "b")}</span> <button class="danger" data-wkdel="${i}">Remove</button></div>`).join("") +
+  // week files are keyed by week number ("wk-2026-11-2"), so they follow the position, not the dates
+  const wf = i => { const k = `wk-${current}-${i + 1}`, n = (recFiles && recFiles[k] || []).length; return `<span class="files">${n ? `<button type="button" data-rfshow="${k}">Show files (${n})</button>` : ""}<button type="button" data-rfadd="${k}">Add files</button></span>`; };
+  el.innerHTML = effRanges(current).map((r, i) => `<div class="wk"><b>Week ${i + 1}</b> <span>from ${pick(r.a, i, "a")}</span> <span>to ${pick(r.b, i, "b")}</span> ${wf(i)} <button class="danger" data-wkdel="${i}">Remove</button></div>`).join("") +
     weekIssues(current).map(w => `<div class="msg warn">${esc(w)}</div>`).join("");
 }
 function editWeeks(fn) { // saves the weeks in use as this month's own list, then changes it
@@ -766,12 +768,12 @@ function renderReport() {
   if (T.net < 0 && T.abono > 0) h += `<div class="note">The net is negative because salaries and expenses were more than sales. ${T.net + T.abono >= 0 ? "The owner contributions (abono) covered the gap." : "The owner contributions (abono) covered part of the gap."}</div>`;
   else if (T.net < 0) h += `<div class="note">The net is negative because salaries and expenses were more than sales.</div>`;
 
-  h += `<h2>Weekly Summary</h2><table><tr><th>Week</th><th class="n">Cash</th><th class="n">GCash</th><th class="n">Bank</th><th class="n">Total sales</th><th class="n">Expenses</th><th class="n">Salary</th><th class="n">Owner contrib. (abono)</th><th class="n">Net before abono</th></tr>`;
+  h += `<h2>Weekly Summary</h2><table><tr><th>Week</th><th class="n">Cash</th><th class="n">GCash</th><th class="n">Bank</th><th class="n">Expenses</th><th class="n">Salary</th><th class="n">Total Expenses</th><th class="n">Total sales</th><th class="n">Owner contrib. (abono)</th><th class="n">Net before abono</th></tr>`;
   c.weeks.forEach(w => {
     const s = w.cash + w.gcash + w.bank;
-    h += `<tr><td>${esc(w.label)}</td><td class="n">${fmt(w.cash)}</td><td class="n">${fmt(w.gcash)}</td><td class="n">${fmt(w.bank)}</td><td class="n">${fmt(s)}</td><td class="n">${fmt(w.exp)}</td><td class="n">${fmt(w.sal)}</td><td class="n">${fmt(w.abono)}</td><td class="n">${nc(s - w.exp - w.sal)}</td></tr>`;
+    h += `<tr><td>${esc(w.label)}</td><td class="n">${fmt(w.cash)}</td><td class="n">${fmt(w.gcash)}</td><td class="n">${fmt(w.bank)}</td><td class="n">${fmt(w.exp)}</td><td class="n">${fmt(w.sal)}</td><td class="n">${fmt(w.exp + w.sal)}</td><td class="n">${fmt(s)}</td><td class="n">${fmt(w.abono)}</td><td class="n">${nc(s - w.exp - w.sal)}</td></tr>`;
   });
-  h += `<tr class="tot"><td>Month</td><td class="n">${fmt(T.cash)}</td><td class="n">${fmt(T.gcash)}</td><td class="n">${fmt(T.bank)}</td><td class="n">${fmt(T.sales)}</td><td class="n">${fmt(T.exp)}</td><td class="n">${fmt(T.sal)}</td><td class="n">${fmt(T.abono)}</td><td class="n">${nc(T.net)}</td></tr></table>`;
+  h += `<tr class="tot"><td>Month</td><td class="n">${fmt(T.cash)}</td><td class="n">${fmt(T.gcash)}</td><td class="n">${fmt(T.bank)}</td><td class="n">${fmt(T.exp)}</td><td class="n">${fmt(T.sal)}</td><td class="n">${fmt(T.exp + T.sal)}</td><td class="n">${fmt(T.sales)}</td><td class="n">${fmt(T.abono)}</td><td class="n">${nc(T.net)}</td></tr></table>`;
   const best = c.weeks.reduce((a, w) => (w.cash + w.gcash + w.bank) > (a.cash + a.gcash + a.bank) ? w : a, c.weeks[0]);
   const bd = c.dayNums.reduce((a, d) => { const r = m.days[d], s = r.cash + r.gcash + r.bank; return s > a.s ? { d, s } : a; }, { d: 0, s: -1 });
   if (T.sales > 0) h += `<div class="note">Best week: ${esc(best.label)} (${fmt(best.cash + best.gcash + best.bank)}). Best day: ${MON[p.mo]} ${bd.d} (${fmt(bd.s)}).</div>`;
@@ -1002,6 +1004,7 @@ async function loadRecFiles(k) {
     recFiles = {}; recKey = k; for (const f of list) (recFiles[+f.day.slice(8)] = recFiles[+f.day.slice(8)] || []).push(f);
     for (const x of state.months[k].payments || []) recFiles["pay-" + x.id] = (await (await api("GET", "/api/files/pay-" + x.id)).json()).files;
     for (const x of state.months[k].abonos || []) recFiles["abo-" + x.id] = (await (await api("GET", "/api/files/abo-" + x.id)).json()).files;
+    for (let i = 1; i <= effRanges(k).length; i++) recFiles[`wk-${k}-${i}`] = (await (await api("GET", `/api/files/wk-${k}-${i}`)).json()).files;
   } catch (e) { recFiles = {}; recKey = k; }
   if (current === k) renderRecords();
 }
@@ -1014,7 +1017,7 @@ document.body.appendChild(rm);
 let rmDay = "", rmFiles = [], rmWarn = "";
 function rmRender() {
   $("rmList").innerHTML = (rmWarn ? `<div class="msg warn">${esc(rmWarn.trim())}</div>` : "") +
-    rmFiles.map((f, i) => `<div class="fi">${thumb(blobUrl(f), f.type)}<span>${esc(f.name || "pasted image")} (${sizeMB(f.size)})</span> ${rmDay.startsWith("pay-") ? "" : `<select data-rkind="${i}">${kindOpts(f.kind)}</select>`} <button type="button" data-rmx="${i}">Remove</button></div>`).join("");
+    rmFiles.map((f, i) => `<div class="fi">${thumb(blobUrl(f), f.type)}<span>${esc(f.name || "pasted image")} (${sizeMB(f.size)})</span> ${/^(pay|wk)-/.test(rmDay) ? "" : `<select data-rkind="${i}">${kindOpts(f.kind)}</select>`} <button type="button" data-rmx="${i}">Remove</button></div>`).join("");
 }
 function rmAdd(list) {
   rmWarn = "";
@@ -1025,7 +1028,7 @@ function rmAdd(list) {
 `;
     else if (rmFiles.reduce((a, x) => a + x.size, 0) + f.size > MAXB) rmWarn += `${f.name} is too big: the limit is 5 MB for all files together.
 `;
-    else { f.kind = rmDay.startsWith("pay-") ? "expense" : "income"; rmFiles.push(f); }
+    else { f.kind = rmDay.startsWith("pay-") ? "expense" : rmDay.startsWith("wk-") ? "other" : "income"; rmFiles.push(f); }
   }
   rmRender();
 }
@@ -1047,9 +1050,9 @@ $("rmUpload").onclick = async () => {
   $("rmUpload").disabled = false; recFiles = null; renderRecords();
 };
 function openRecModal(d) {
-  const p = keyParts(current), pay = /^(pay|abo)-/.test(String(d));
+  const p = keyParts(current), pay = /^(pay|abo|wk)-/.test(String(d));
   rmDay = pay ? d : `${p.y}-${String(p.mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`; rmFiles = []; rmWarn = "";
-  $("rmTitle").textContent = `Add files for ${pay ? (String(d).startsWith("abo-") ? "this owner contribution" : "this salary payment") : MON[p.mo] + " " + d} (optional, image or PDF, at most 5 MB together)`;
+  $("rmTitle").textContent = `Add files for ${pay ? (String(d).startsWith("abo-") ? "this owner contribution" : String(d).startsWith("wk-") ? "this week" : "this salary payment") : MON[p.mo] + " " + d} (optional, image or PDF, at most 5 MB together)`;
   rmRender(); rm.showModal();
 }
 
@@ -1087,7 +1090,7 @@ vw.addEventListener("click", e => { // a click outside the box: back to the gall
 let vwDay = "";
 function showFiles(d) {
   vwDay = d; vwList = recFiles[d] || []; vwOne = false;
-  vw.innerHTML = `<div class="gal">` + (recFiles[d] || []).map(f => `<div class="fi">${thumb("/api/file/" + f.id, f.type)}<span>${esc(f.name)}</span><select data-fkind="${f.id}">${kindOpts(f.kind)}</select><button type="button" class="danger" data-fdel="${f.id}">Delete</button></div>`).join("") + `</div>` +
+  vw.innerHTML = `<div class="gal">` + (recFiles[d] || []).map(f => `<div class="fi">${thumb("/api/file/" + f.id, f.type)}<span>${esc(f.name)}</span>${d.startsWith("wk-") ? "" : `<select data-fkind="${f.id}">${kindOpts(f.kind)}</select>`}<button type="button" class="danger" data-fdel="${f.id}">Delete</button></div>`).join("") + `</div>` +
     `<p><button type="button" id="vwClose">Close</button></p>`;
   vw.querySelector("#vwClose").onclick = () => vw.close();
   if (!vw.open) vw.showModal();
@@ -1310,6 +1313,8 @@ document.getElementById("weekEd").addEventListener("change", e => {
   editWeeks(m => { m.ranges[i][t.dataset.f] = d; });
 });
 document.getElementById("weekEd").addEventListener("click", e => {
+  if (e.target.dataset.rfadd) { openRecModal(e.target.dataset.rfadd); return; }
+  if (e.target.dataset.rfshow) { showFiles(e.target.dataset.rfshow); return; }
   const i = e.target.dataset.wkdel; if (i === undefined) return;
   const m = state.months[current], n = effRanges(current).length;
   if (n < 2) { alert("A month needs at least one week."); return; }
