@@ -247,7 +247,7 @@
 <!-- RECORDS -->
 <section id="vRecords" class="hidden">
   <div class="card">
-    <b>Daily records</b> <span class="muted" id="recTitle"></span>
+    <b>Daily records</b> <span class="muted" id="recTitle"></span> <button type="button" id="btnEditAll">Edit all</button>
     <div id="dailyTable" style="overflow-x:auto"></div>
     <p><b>Add / fix a day:</b> <input type="date" id="newDate"> <button id="btnNewDay">Add day</button></p>
     <div id="dayWarn"></div>
@@ -617,6 +617,7 @@ function refreshMonths() {
                               : "<option>(no records yet)</option>";
 }
 
+let editAll = false; const editDays = new Set(); // which daily rows are open for editing
 function renderRecords() {
   const box = document.getElementById("dailyTable"), pay = document.getElementById("payTable");
   if (!current) { box.innerHTML = "<p class='muted'>No records yet. Paste your notes first.</p>"; pay.innerHTML = ""; renderWeeks(); document.getElementById("dayWarn").innerHTML=""; return; }
@@ -624,16 +625,17 @@ function renderRecords() {
   document.getElementById("recTitle").textContent = `${MONFULL[p.mo]} ${p.y}`;
   let h = `<table><tr><th>Date</th><th>Week</th><th class='n'>Cash</th><th class='n'>GCash</th><th class='n'>Bank</th><th class='n'>Total</th>${CATS.map(([, t]) => `<th class='n'>${t}</th>`).join("")}<th class='n'>Expenses</th><th>Expense notes</th><th>Files</th><th></th></tr>`;
   c.dayNums.forEach(d => {
-    const r = m.days[d], rc = catsOf(r);
-    h += `<tr><td><input type="date" data-mv="${d}" value="${p.y}-${String(p.mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}" style="width:140px"></td><td>${weekOf(current, d) + 1}</td>` +
-      ["cash", "gcash", "bank"].map(f => `<td><input type="number" data-day="${d}" data-f="${f}" value="${r[f]}"></td>`).join("") +
+    const r = m.days[d], rc = catsOf(r), ed = editAll || editDays.has(String(d)), iso = `${p.y}-${String(p.mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    h += `<tr><td>${ed ? `<input type="date" data-mv="${d}" value="${iso}" style="width:140px">` : iso}</td><td>${weekOf(current, d) + 1}</td>` +
+      ["cash", "gcash", "bank"].map(f => ed ? `<td><input type="number" data-day="${d}" data-f="${f}" value="${r[f]}"></td>` : `<td class="n">${fmt(r[f])}</td>`).join("") +
       `<td class="n">${fmt(r.cash + r.gcash + r.bank)}</td>` +
-      CATS.map(([k]) => `<td><input type="number" step="any" min="0" data-day="${d}" data-cat="${k}" value="${rc[k]}"></td>`).join("") +
+      CATS.map(([k]) => ed ? `<td><input type="number" step="any" min="0" data-day="${d}" data-cat="${k}" value="${rc[k]}"></td>` : `<td class="n">${fmt(rc[k])}</td>`).join("") +
       `<td class="n">${fmt(r.exp)}</td>` +
-      `<td><input type="text" class="note" data-day="${d}" data-f="note" value="${esc(r.note)}"></td>` +
+      (ed ? `<td><input type="text" class="note" data-day="${d}" data-f="note" value="${esc(r.note)}"></td>` : `<td>${esc(r.note)}</td>`) +
       `<td style="min-width:260px"><div class="files">${(recFiles && recFiles[d] || []).length ? `<button type="button" data-rfshow="${d}">Show files (${recFiles[d].length})</button>` : ""}<button type="button" data-rfadd="${d}">Add files</button></div></td>` +
-      `<td><button class="danger" data-del="${d}">x</button></td></tr>`;
+      `<td><button type="button" data-edit="${d}">${editDays.has(String(d)) ? "Done" : "Edit"}</button> <button class="danger" data-del="${d}">x</button></td></tr>`;
   });
+  document.getElementById("btnEditAll").textContent = editAll ? "Done editing" : "Edit all";
   h += `<tr class="tot"><td colspan="2">TOTAL</td><td class="n">${fmt(c.tot.cash)}</td><td class="n">${fmt(c.tot.gcash)}</td><td class="n">${fmt(c.tot.bank)}</td><td class="n">${fmt(c.tot.sales)}</td>${CATS.map(([k]) => `<td class="n">${fmt(sum(c.dayNums.map(d => catsOf(m.days[d])[k])))}</td>`).join("")}<td class="n">${fmt(c.tot.exp)}</td><td colspan="3"></td></tr></table>`;
   box.innerHTML = h;
   if (!recFiles || recKey !== current) { recFiles = null; loadRecFiles(current); }
@@ -683,6 +685,15 @@ function payStatus(m, c) {
     return { n, due, paid, left: due - paid };
   });
 }
+let editPay = -1; // index of the payment row being edited
+function payEdit(x, c) {
+  const names = [...new Set([...empNames(c), x.name])];
+  return `<td><input type="date" id="epDate" value="${esc(x.date)}"></td>` +
+    `<td><select id="epName">${names.map(n => `<option${n === x.name ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></td>` +
+    `<td><input type="number" step="any" min="0" id="epAmt" value="${x.amount}" style="width:110px"></td>` +
+    `<td><select id="epSrc">${["Cash", "GCash", "Bank"].map(s => `<option${s === x.src ? " selected" : ""}>${s}</option>`).join("")}</select></td>` +
+    `<td><input type="text" id="epNote" value="${esc(x.note || "")}" maxlength="200"></td>`;
+}
 function renderPayments(m, c) {
   // a dropdown (same look as the GCash/Bank one) when salary names exist, else a plain text box
   const who = empNames(c).length ? `<select id="spName">${empNames(c).map(n => `<option>${esc(n)}</option>`).join("")}</select>` : `<input type="text" id="spName" placeholder="Employee name">`;
@@ -698,7 +709,7 @@ function renderPayments(m, c) {
   const known = new Set(empNames(c)), other = pays.filter(x => !known.has(x.name));
   if (other.length) h += `<div class="msg warn">${other.length} payment(s) are for a name not in the salary notes: ${esc([...new Set(other.map(x => x.name))].join(", "))}. Check the spelling.</div>`;
   h += pays.length ? "<table><tr><th>Date</th><th>Employee</th><th class='n'>Amount</th><th>From</th><th>Note</th><th>Files</th><th></th></tr>" +
-    pays.map((x, i) => `<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td class="n">${fmt(x.amount)}</td><td>${esc(x.src)}</td><td>${esc(x.note)}</td><td>${(recFiles && recFiles["pay-" + x.id] || []).map(f => `<span class="fi">${thumb("/api/file/" + f.id, f.type)}<button type="button" class="danger" data-rfdel="${f.id}" title="Delete ${esc(f.name)}">x</button></span>`).join(" ")} ${(recFiles && recFiles["pay-" + x.id] || []).length ? `<button type="button" data-rfshow="pay-${x.id}">Change type</button>` : ""} <button type="button" data-rfadd="pay-${x.id}">Add files</button></td><td><button class="danger" data-spdel="${i}">x</button></td></tr>`).join("") + "</table>" : "<p class='muted'>No salary payments recorded yet.</p>";
+    pays.map((x, i) => `<tr>${i === editPay ? payEdit(x, c) : `<td>${esc(x.date)}</td><td>${esc(x.name)}</td><td class="n">${fmt(x.amount)}</td><td>${esc(x.src)}</td><td>${esc(x.note)}</td>`}<td>${(recFiles && recFiles["pay-" + x.id] || []).map(f => `<span class="fi">${thumb("/api/file/" + f.id, f.type)}<button type="button" class="danger" data-rfdel="${f.id}" title="Delete ${esc(f.name)}">x</button></span>`).join(" ")} ${(recFiles && recFiles["pay-" + x.id] || []).length ? `<button type="button" data-rfshow="pay-${x.id}">Change type</button>` : ""} <button type="button" data-rfadd="pay-${x.id}">Add files</button></td><td>${i === editPay ? `<button data-spsave="${i}">Save</button> <button data-spcancel="1">Cancel</button>` : `<button data-spedit="${i}">Edit</button> <button class="danger" data-spdel="${i}">x</button>`}</td></tr>`).join("") + "</table>" : "<p class='muted'>No salary payments recorded yet.</p>";
   document.getElementById("spTable").innerHTML = h;
 }
 
@@ -1218,7 +1229,7 @@ document.getElementById("dailyTable").addEventListener("change", async e => {
     try { await api("POST", `/api/files-move/${from}/${v}`); } catch (x) { alert("Could not move the day's files. Nothing was changed."); renderRecords(); return; }
     const m = tm || (state.months[k] = { days: {}, ranges: [], payroll: [] });
     m.days[d] = state.months[current].days[old]; delete state.months[current].days[old];
-    current = k; recFiles = null; save(); refreshMonths(); renderRecords();
+    current = k; recFiles = null; editDays.clear(); save(); refreshMonths(); renderRecords();
     return;
   }
   const d = t.dataset.day; if (!d) return;
@@ -1236,9 +1247,11 @@ document.getElementById("dailyTable").addEventListener("click", async e => {
   const t = e.target.dataset;
   if (t.rfadd) { openRecModal(t.rfadd); return; }
   if (t.rfshow) { showFiles(t.rfshow); return; }
+  if (t.edit) { editDays.has(t.edit) ? editDays.delete(t.edit) : editDays.add(t.edit); renderRecords(); return; }
   const d = e.target.dataset.del;
-  if (d && confirm("Delete this day?")) { delete state.months[current].days[d]; save(); renderRecords(); }
+  if (d && confirm("Delete this day?")) { delete state.months[current].days[d]; editDays.delete(d); save(); renderRecords(); }
 });
+document.getElementById("btnEditAll").addEventListener("click", () => { editAll = !editAll; editDays.clear(); renderRecords(); });
 document.getElementById("payTable").addEventListener("change", e => {
   const t = e.target; if (t.dataset.pw === undefined) return;
   const m = state.months[current], i = +t.dataset.pw;
@@ -1299,6 +1312,14 @@ document.getElementById("spTable").addEventListener("click", async e => {
   const t = e.target.dataset;
   if (t.rfadd) { openRecModal(t.rfadd); return; }
   if (t.rfshow) { showFiles(t.rfshow); return; }
+  if (t.spedit !== undefined) { editPay = +t.spedit; renderRecords(); return; }
+  if (t.spcancel) { editPay = -1; renderRecords(); return; }
+  if (t.spsave !== undefined) {
+    const v = id => document.getElementById(id).value, amount = parseFloat(v("epAmt"));
+    if (!(amount > 0) || !v("epDate")) { alert("Please enter an amount above zero and the date."); return; }
+    Object.assign(state.months[current].payments[t.spsave], { name: v("epName"), amount, src: v("epSrc"), date: v("epDate"), note: v("epNote").trim() });
+    editPay = -1; save(); renderRecords(); return;
+  }
   if (t.rfdel) { if (confirm("Delete this file?")) { try { await api("DELETE", "/api/file/" + t.rfdel); } catch (x) { alert("Could not delete the file."); } recFiles = null; renderRecords(); } return; }
   if (t.spdel !== undefined && confirm("Delete this payment and its files?")) {
     const [x] = state.months[current].payments.splice(t.spdel, 1);
