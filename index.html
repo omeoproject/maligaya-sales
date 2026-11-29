@@ -75,6 +75,8 @@
   @media (max-width:900px) { .split { grid-template-columns:1fr; } .side { position:static; max-height:none; } }
   .wk { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:8px 0; border-bottom:1px solid #1d2b3a; }
   .wk input, .wk button { min-height:44px; }
+  dialog { background:var(--card,#0b141d); color:var(--ink); border:1px solid var(--line); border-radius:14px; padding:18px; width:min(560px, 92vw); }
+  dialog::backdrop { background:rgba(0,0,0,.6); }
   .drop { border:1px dashed var(--line); border-radius:10px; padding:14px; color:var(--muted); margin-top:6px; }
   .drop:focus, .drop.over { outline:none; border-color:var(--acc); }
   .msg { padding:10px 12px; border-radius:10px; margin-top:8px; white-space:pre-wrap; }
@@ -242,6 +244,7 @@ const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","
 const MONFULL = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 let state = {months:{}};
 let current = null;
+let recFiles = null, recKey = null; // day number -> saved files, for the month shown in Records
 
 /* ---------- storage ---------- */
 let synced = {}; // month -> JSON last stored on the server
@@ -499,7 +502,7 @@ function renderRecords() {
   if (!current) { box.innerHTML = "<p class='muted'>No records yet. Paste your notes first.</p>"; pay.innerHTML = ""; renderWeeks(); document.getElementById("dayWarn").innerHTML=""; return; }
   const m = state.months[current], c = compute(current), p = keyParts(current);
   document.getElementById("recTitle").textContent = `${MONFULL[p.mo]} ${p.y}`;
-  let h = "<table><tr><th>Date</th><th>Week</th><th class='n'>Cash</th><th class='n'>GCash</th><th class='n'>Bank</th><th class='n'>Total</th><th class='n'>Expenses</th><th>Expense notes</th><th></th></tr>";
+  let h = "<table><tr><th>Date</th><th>Week</th><th class='n'>Cash</th><th class='n'>GCash</th><th class='n'>Bank</th><th class='n'>Total</th><th class='n'>Expenses</th><th>Expense notes</th><th>Files</th><th></th></tr>";
   c.dayNums.forEach(d => {
     const r = m.days[d];
     h += `<tr><td>${MON[p.mo]} ${d}</td><td>${weekOf(current, d) + 1}</td>` +
@@ -507,10 +510,12 @@ function renderRecords() {
       `<td class="n">${fmt(r.cash + r.gcash + r.bank)}</td>` +
       `<td><input type="number" data-day="${d}" data-f="exp" value="${r.exp}"></td>` +
       `<td><input type="text" class="note" data-day="${d}" data-f="note" value="${esc(r.note)}"></td>` +
+      `<td>${(recFiles && recFiles[d] || []).map((f, i) => `<a href="/api/file/${f.id}" target="_blank" title="${esc(f.name)}">File ${i + 1}</a> <button type="button" class="danger" data-rfdel="${f.id}">x</button>`).join(" ")} <button type="button" data-rfadd="${d}">Add files</button></td>` +
       `<td><button class="danger" data-del="${d}">x</button></td></tr>`;
   });
-  h += `<tr class="tot"><td colspan="2">TOTAL</td><td class="n">${fmt(c.tot.cash)}</td><td class="n">${fmt(c.tot.gcash)}</td><td class="n">${fmt(c.tot.bank)}</td><td class="n">${fmt(c.tot.sales)}</td><td class="n">${fmt(c.tot.exp)}</td><td colspan="2"></td></tr></table>`;
+  h += `<tr class="tot"><td colspan="2">TOTAL</td><td class="n">${fmt(c.tot.cash)}</td><td class="n">${fmt(c.tot.gcash)}</td><td class="n">${fmt(c.tot.bank)}</td><td class="n">${fmt(c.tot.sales)}</td><td class="n">${fmt(c.tot.exp)}</td><td colspan="3"></td></tr></table>`;
   box.innerHTML = h;
+  if (!recFiles || recKey !== current) { recFiles = null; loadRecFiles(current); }
   renderWeeks();
   document.getElementById("dayWarn").innerHTML = warnList(current).map(w => `<div class="msg warn">${esc(w)}</div>`).join("");
 
@@ -635,7 +640,7 @@ document.getElementById("navReport").onclick = () => show("Report");
 document.getElementById("btnPrint").onclick = () => window.print();
 document.getElementById("monthSel").onchange = e => {
   justAdded = [];
-  current = e.target.value;
+  current = e.target.value; recFiles = null;
   if (!document.getElementById("vPaste").classList.contains("hidden")) renderSide();
   if (!document.getElementById("vRecords").classList.contains("hidden")) renderRecords();
   if (!document.getElementById("vReport").classList.contains("hidden")) renderReport();
@@ -729,16 +734,16 @@ async function renderFiles() {
     pending.map((f, i) => `<div>${esc(f.name || "pasted image")} (${sizeMB(f.size)}, not saved yet) <button type="button" data-unpend="${i}">Remove</button></div>`).join("") +
     saved.map(f => `<div>Saved: <a href="/api/file/${f.id}" target="_blank">${esc(f.name)}</a> <button type="button" data-fdel="${f.id}">Delete</button></div>`).join("");
 }
+async function uploadOne(day, f) {
+  const id = crypto.randomUUID().replace(/-/g, ""), data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(",")[1]); fr.readAsDataURL(f); });
+  for (let p = 0; p * PART < data.length; p++)
+    await api("PUT", `/api/files/${day}/${id}/${p}?name=${encodeURIComponent(f.name || "pasted-image.png")}&type=${encodeURIComponent(f.type)}`, data.slice(p * PART, (p + 1) * PART));
+}
 async function uploadPending() {
   const day = $("fDate").value, files = pending; pending = []; fileWarn = "";
-  try {
-    for (const f of files) {
-      const id = crypto.randomUUID().replace(/-/g, ""), data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(",")[1]); fr.readAsDataURL(f); });
-      for (let p = 0; p * PART < data.length; p++)
-        await api("PUT", `/api/files/${day}/${id}/${p}?name=${encodeURIComponent(f.name || "pasted-image.png")}&type=${encodeURIComponent(f.type)}`, data.slice(p * PART, (p + 1) * PART));
-    }
-  } catch (e) { alert("The day was saved, but a file could not be uploaded. Add the file again."); }
-  renderFiles();
+  try { for (const f of files) await uploadOne(day, f); }
+  catch (e) { alert("The day was saved, but a file could not be uploaded. Add the file again."); }
+  renderFiles(); recFiles = null; if (current) renderRecords();
 }
 $("btnPick").onclick = () => $("dayFiles").click();
 $("dayFiles").onchange = e => { addPending([...e.target.files]); e.target.value = ""; };
@@ -754,6 +759,61 @@ $("fileList").onclick = async e => {
 };
 { const load = $("fDate").onchange; $("fDate").onchange = () => { load(); renderFiles(); }; }
 
+async function loadRecFiles(k) {
+  const p = keyParts(k);
+  try {
+    const list = (await (await api("GET", `/api/files?month=${p.y}-${String(p.mo + 1).padStart(2, "0")}`)).json()).files;
+    recFiles = {}; recKey = k; for (const f of list) (recFiles[+f.day.slice(8)] = recFiles[+f.day.slice(8)] || []).push(f);
+  } catch (e) { recFiles = {}; recKey = k; }
+  if (current === k) renderRecords();
+}
+const rm = document.createElement("dialog");
+rm.id = "recModal";
+rm.innerHTML = `<b id="rmTitle"></b><div class="drop" id="rmDrop" tabindex="0">Drop files here, click here and press Ctrl+V to paste an image, or <button type="button" id="rmPick">Choose files</button></div>
+  <input type="file" id="rmIn" accept="image/*,.pdf" multiple class="hidden"><div id="rmList"></div>
+  <p><button class="primary big" id="rmUpload">Upload</button> <button id="rmClose">Cancel</button></p>`;
+document.body.appendChild(rm);
+let rmDay = "", rmFiles = [], rmWarn = "";
+function rmRender() {
+  $("rmList").innerHTML = (rmWarn ? `<div class="msg warn">${esc(rmWarn.trim())}</div>` : "") +
+    rmFiles.map((f, i) => `<div>${esc(f.name || "pasted image")} (${sizeMB(f.size)}) <button type="button" data-rmx="${i}">Remove</button></div>`).join("");
+}
+function rmAdd(list) {
+  rmWarn = "";
+  for (const f of list) {
+    if (!/^image\/|^application\/pdf$/.test(f.type)) rmWarn += `${f.name}: only images and PDFs.
+`;
+    else if (!f.size) rmWarn += `${f.name || "Pasted image"} is empty, try again.
+`;
+    else if (rmFiles.reduce((a, x) => a + x.size, 0) + f.size > MAXB) rmWarn += `${f.name} is too big: the limit is 5 MB for all files together.
+`;
+    else rmFiles.push(f);
+  }
+  rmRender();
+}
+$("rmPick").onclick = () => $("rmIn").click();
+$("rmIn").onchange = e => { rmAdd([...e.target.files]); e.target.value = ""; };
+$("rmDrop").onclick = () => $("rmDrop").focus();
+$("rmDrop").onpaste = e => rmAdd([...e.clipboardData.files]);
+$("rmDrop").ondragover = e => { e.preventDefault(); $("rmDrop").classList.add("over"); };
+$("rmDrop").ondragleave = () => $("rmDrop").classList.remove("over");
+$("rmDrop").ondrop = e => { e.preventDefault(); $("rmDrop").classList.remove("over"); rmAdd([...e.dataTransfer.files]); };
+$("rmList").onclick = e => { if (e.target.dataset.rmx !== undefined) { rmFiles.splice(+e.target.dataset.rmx, 1); rmRender(); } };
+$("rmClose").onclick = () => rm.close();
+$("rmUpload").onclick = async () => {
+  if (!rmFiles.length) { rmWarn = "Add at least one file first."; return rmRender(); }
+  $("rmUpload").disabled = true;
+  try { for (const f of rmFiles) await uploadOne(rmDay, f); rm.close(); }
+  catch (e) { rmWarn = "A file could not be uploaded. Try again."; rmRender(); }
+  $("rmUpload").disabled = false; recFiles = null; renderRecords();
+};
+function openRecModal(d) {
+  const p = keyParts(current);
+  rmDay = `${p.y}-${String(p.mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`; rmFiles = []; rmWarn = "";
+  $("rmTitle").textContent = `Add files for ${MON[p.mo]} ${d} (optional, image or PDF, at most 5 MB together)`;
+  rmRender(); rm.showModal();
+}
+
 document.getElementById("dailyTable").addEventListener("change", e => {
   const t = e.target, d = t.dataset.day; if (!d) return;
   const r = state.months[current].days[d], f = t.dataset.f;
@@ -761,7 +821,10 @@ document.getElementById("dailyTable").addEventListener("change", e => {
   if (f === "note") r.exp = expenseTotal(t.value) || r.exp;
   r.total = null; save(); renderRecords();
 });
-document.getElementById("dailyTable").addEventListener("click", e => {
+document.getElementById("dailyTable").addEventListener("click", async e => {
+  const t = e.target.dataset;
+  if (t.rfadd) { openRecModal(t.rfadd); return; }
+  if (t.rfdel) { if (confirm("Delete this file?")) { try { await api("DELETE", "/api/file/" + t.rfdel); } catch (x) { alert("Could not delete the file."); } recFiles = null; renderRecords(); } return; }
   const d = e.target.dataset.del;
   if (d && confirm("Delete this day?")) { delete state.months[current].days[d]; save(); renderRecords(); }
 });
