@@ -66,6 +66,8 @@
   .side { max-height:85vh; overflow:auto; position:sticky; top:8px; }
   .side table { font-size:13px; } .side tr[data-d] { cursor:pointer; } .side tr[data-d]:hover td { background:#101d2a; } .side tr.new td { background:#0e2a24; }
   @media (max-width:900px) { .split { grid-template-columns:1fr; } .side { position:static; max-height:none; } }
+  .wk { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:8px 0; border-bottom:1px solid #1d2b3a; }
+  .wk input, .wk button { min-height:44px; }
   .msg { padding:10px 12px; border-radius:10px; margin-top:8px; white-space:pre-wrap; }
   .msg.ok { background:#0e2a24; color:var(--acc); }
   .msg.warn { background:#2a1119; color:#ff8a96; }
@@ -183,6 +185,11 @@
     <div id="dailyTable" style="overflow-x:auto"></div>
     <p><b>Add / fix a day:</b> <input type="date" id="newDate"> <button id="btnNewDay">Add day</button></p>
     <div id="dayWarn"></div>
+  </div>
+  <div class="card">
+    <b>Weeks</b> <span class="muted">Choose where each week starts and ends. The weekly summary, salary, owner contributions and printed report all use these weeks.</span>
+    <div id="weekEd"></div>
+    <p><button id="btnAddWeek">Add a week</button> <button id="btnResetWeeks">Reset to automatic</button></p>
   </div>
   <div class="card">
     <b>Salary and owner contributions (abono)</b>
@@ -341,7 +348,7 @@ function addToRecords(text) {
     added++; touched.add(k);
   });
   const fm = state.months[firstKey];
-  if (p.ranges.length) fm.ranges = p.ranges;
+  if (p.ranges.length) { fm.ranges = p.ranges; fm.autoRanges = p.ranges; }
   if (p.payroll.length) fm.payroll = p.payroll;
   save(); current = firstKey; refreshMonths();
   justAdded = p.days.map(r => keyOf(r.y, r.mo) + "-" + r.d); renderSide();
@@ -381,6 +388,39 @@ function weekLabel(k, i) {
     return `${MON[mo]} ${a}-${b}`;
   }
   return `Week ${i + 1}`;
+}
+/* ---------- week setup ---------- */
+const daysIn = k => { const { y, mo } = keyParts(k); return new Date(y, mo + 1, 0).getDate(); };
+function effRanges(k) { // the weeks in use: saved ranges, else Monday-Sunday weeks (same as weekOf/weekLabel)
+  const m = state.months[k];
+  if (m.ranges && m.ranges.length) return m.ranges;
+  const { y, mo } = keyParts(k), dim = daysIn(k), off = (new Date(y, mo, 1).getDay() + 6) % 7;
+  return Array.from({ length: Math.ceil((dim + off) / 7) }, (_, i) => ({ a: Math.max(1, i * 7 - off + 1), b: Math.min(dim, i * 7 - off + 7) }));
+}
+function weekIssues(k) {
+  const { mo } = keyParts(k), rs = effRanges(k), out = [], gaps = [], over = [];
+  rs.forEach((r, i) => { if (r.a > r.b) out.push(`Week ${i + 1} ends before it starts.`); });
+  for (let d = 1; d <= daysIn(k); d++) {
+    const n = rs.filter(r => d >= r.a && d <= r.b).length;
+    if (n === 0) { if (state.months[k].days[d]) gaps.push(d); } else if (n > 1) over.push(d);
+  }
+  const L = a => a.map(d => `${MON[mo]} ${d}`).join(", ");
+  if (gaps.length) out.push(`These days have sales but are not in any week: ${L(gaps)}. Their sales are counted in the nearest week.`);
+  if (over.length) out.push(`These days are in more than one week: ${L(over)}. Their sales are counted in the first of those weeks.`);
+  return out;
+}
+function renderWeeks() {
+  const el = document.getElementById("weekEd");
+  if (!current) { el.innerHTML = "<p class='muted'>No records yet.</p>"; return; }
+  const { y, mo } = keyParts(current), dim = daysIn(current), iso = d => `${y}-${String(mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  const pick = (v, i, f) => `<input type="date" min="${iso(1)}" max="${iso(dim)}" value="${iso(Math.min(Math.max(v, 1), dim))}" data-wk="${i}" data-f="${f}">`;
+  el.innerHTML = effRanges(current).map((r, i) => `<div class="wk"><b>Week ${i + 1}</b> <span>from ${pick(r.a, i, "a")}</span> <span>to ${pick(r.b, i, "b")}</span> <button class="danger" data-wkdel="${i}">Remove</button></div>`).join("") +
+    weekIssues(current).map(w => `<div class="msg warn">${esc(w)}</div>`).join("");
+}
+function editWeeks(fn) { // saves the weeks in use as this month's own list, then changes it
+  const m = state.months[current]; if (!m.autoRanges) m.autoRanges = (m.ranges || []).map(r => ({ a: r.a, b: r.b })); // keeps the original weeks for Reset
+  m.ranges = effRanges(current).map(r => ({ a: r.a, b: r.b }));
+  fn(m); save(); renderRecords();
 }
 function compute(k) {
   const m = state.months[k];
@@ -422,7 +462,7 @@ function refreshMonths() {
 
 function renderRecords() {
   const box = document.getElementById("dailyTable"), pay = document.getElementById("payTable");
-  if (!current) { box.innerHTML = "<p class='muted'>No records yet. Paste your notes first.</p>"; pay.innerHTML = ""; document.getElementById("dayWarn").innerHTML=""; return; }
+  if (!current) { box.innerHTML = "<p class='muted'>No records yet. Paste your notes first.</p>"; pay.innerHTML = ""; renderWeeks(); document.getElementById("dayWarn").innerHTML=""; return; }
   const m = state.months[current], c = compute(current), p = keyParts(current);
   document.getElementById("recTitle").textContent = `${MONFULL[p.mo]} ${p.y}`;
   let h = "<table><tr><th>Date</th><th>Week</th><th class='n'>Cash</th><th class='n'>GCash</th><th class='n'>Bank</th><th class='n'>Total</th><th class='n'>Expenses</th><th>Expense notes</th><th></th></tr>";
@@ -437,6 +477,7 @@ function renderRecords() {
   });
   h += `<tr class="tot"><td colspan="2">TOTAL</td><td class="n">${fmt(c.tot.cash)}</td><td class="n">${fmt(c.tot.gcash)}</td><td class="n">${fmt(c.tot.bank)}</td><td class="n">${fmt(c.tot.sales)}</td><td class="n">${fmt(c.tot.exp)}</td><td colspan="2"></td></tr></table>`;
   box.innerHTML = h;
+  renderWeeks();
   document.getElementById("dayWarn").innerHTML = warnList(current).map(w => `<div class="msg warn">${esc(w)}</div>`).join("");
 
   // payroll
@@ -467,6 +508,7 @@ function renderDash() {
   const warn = warnList(current).length;
   const keys = Object.keys(state.months).sort();
   let h = `<div class="kick">MONTH OVERVIEW</div><h2 class="hello">${MONFULL[p.mo]} ${p.y}</h2><p class="muted">Your sales at a glance. Amounts in PHP.</p>` +
+    weekIssues(current).map(w => `<div class="msg warn">${esc(w)} Fix the weeks in Records.</div>`).join("") +
     (warn ? `<div class="msg warn">${warn} day(s) do not match their stated total. Check them in Records.</div>` : "") +
     `<div class="sec">Money in and out</div><div class="tiles">` + tile("Total sales", fmt(T.sales), "Cash + GCash + Bank", "", "hi") + tile("Expenses", fmt(T.exp), "From your daily notes") + tile("Salary", fmt(T.sal), "Weekly pay") +
     tile("Net before abono", fmt(T.net), "Sales - expenses - salary", T.net < 0 ? "neg" : "", T.net < 0 ? "bad" : "") + tile("Owner contributions (abono)", fmt(T.abono), "Money the owners added") + `</div>` +
@@ -546,7 +588,7 @@ function renderReport() {
     h += `<tr><td>${MON[p.mo]} ${d}</td><td class="n">${fmt(r.cash)}</td><td class="n">${fmt(r.gcash)}</td><td class="n">${fmt(r.bank)}</td><td class="n">${fmt(r.cash + r.gcash + r.bank)}</td><td class="n">${fmt(r.exp)}</td></tr>`; });
   h += `<tr class="tot"><td>Month</td><td class="n">${fmt(T.cash)}</td><td class="n">${fmt(T.gcash)}</td><td class="n">${fmt(T.bank)}</td><td class="n">${fmt(T.sales)}</td><td class="n">${fmt(T.exp)}</td></tr></table>`;
   h += `<div class="note">Days not listed had no sales and no expenses. Amounts marked "salary" in the expense notes are not counted as expenses.</div>`;
-  warnList(current).forEach(w => { h += `<div class="note"><b>Check:</b> ${esc(w)}</div>`; });
+  warnList(current).concat(weekIssues(current)).forEach(w => { h += `<div class="note"><b>Check:</b> ${esc(w)}</div>`; });
   h += `<div class="sign"><div>Prepared by</div><div>Checked by</div></div>`;
   el.innerHTML = h;
 }
@@ -635,6 +677,28 @@ document.getElementById("payTable").addEventListener("change", e => {
   m.payroll[i][t.dataset.kind][t.dataset.name] = parseFloat(t.value) || 0;
   save(); renderRecords();
 });
+document.getElementById("weekEd").addEventListener("change", e => {
+  const t = e.target, i = t.dataset.wk; if (i === undefined || !t.value) return;
+  const d = +t.value.slice(8), ok = t.value.slice(0, 7) === current;
+  if (!ok) { renderWeeks(); return; }
+  editWeeks(m => { m.ranges[i][t.dataset.f] = d; });
+});
+document.getElementById("weekEd").addEventListener("click", e => {
+  const i = e.target.dataset.wkdel; if (i === undefined) return;
+  const m = state.months[current], n = effRanges(current).length;
+  if (n < 2) { alert("A month needs at least one week."); return; }
+  const hasPay = (m.payroll || [])[i] && (Object.keys(m.payroll[i].sal).length || Object.keys(m.payroll[i].abono).length);
+  if (hasPay && !confirm("Remove this week? The salary and owner contributions entered for it will be removed too.")) return;
+  editWeeks(m => { m.ranges.splice(i, 1); if (m.payroll && m.payroll[i]) m.payroll.splice(i, 1); });
+});
+document.getElementById("btnAddWeek").onclick = () => {
+  if (!current) return;
+  editWeeks(m => { const dim = daysIn(current), last = m.ranges[m.ranges.length - 1], a = Math.min(last.b + 1, dim); m.ranges.push({ a, b: Math.min(a + 6, dim) }); });
+};
+document.getElementById("btnResetWeeks").onclick = () => {
+  if (!current || !confirm("Go back to the automatic weeks (from your pasted notes, or Monday to Sunday)?")) return;
+  const m = state.months[current]; m.ranges = (m.autoRanges || []).map(r => ({ a: r.a, b: r.b })); save(); renderRecords();
+};
 document.getElementById("btnNewDay").onclick = () => {
   const v = document.getElementById("newDate").value; if (!v) return;
   const [y, mo, d] = v.split("-").map(Number), k = keyOf(y, mo - 1);
