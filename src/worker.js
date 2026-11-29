@@ -75,6 +75,12 @@ export default {
       await env.DB.prepare("DELETE FROM months WHERE ym = ?1").bind(m[1]).run();
       return json({ ok: true });
     }
+    if (path === "/api/files" && method === "GET") {
+      const ym = /^\d{4}-\d{2}$/.exec(url.searchParams.get("month") || "");
+      if (!ym) return json({ error: "Bad month." }, 400);
+      const { results } = await env.DB.prepare("SELECT id, day, name, type FROM files WHERE day LIKE ?1 AND part = 0 ORDER BY day").bind(ym[0] + "-%").all();
+      return json({ files: results });
+    }
     const f = /^\/api\/files\/(\d{4}-\d{2}-\d{2})(?:\/([a-f0-9]{32})\/(\d{1,2}))?$/.exec(path);
     if (f && method === "GET" && !f[2]) {
       const { results } = await env.DB.prepare("SELECT id, name, type FROM files WHERE day = ?1 AND part = 0").bind(f[1]).all();
