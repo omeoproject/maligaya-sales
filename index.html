@@ -262,6 +262,12 @@
     <div id="payTable" style="overflow-x:auto"></div>
   </div>
   <div class="card">
+    <b>Owner contributions (abono)</b>
+    <p class="muted">Money an owner put in. Choose what it was used for (Salary, Bills or Others). Each row can be edited and can have files.</p>
+    <div id="abForm"></div>
+    <div id="abTable" style="overflow-x:auto"></div>
+  </div>
+  <div class="card">
     <b>Salary payments (money paid out to employees)</b>
     <p class="muted">A log of salary paid in Cash, from GCash or from Bank. It does not change the sales, expenses or salary totals.</p>
     <div id="spForm"></div>
@@ -568,19 +574,23 @@ function compute(k) {
   const dayNums = Object.keys(m.days).map(Number).sort((a, b) => a - b);
   let nWeeks = Math.max((m.ranges || []).length, (m.payroll || []).length, 1);
   dayNums.forEach(d => { nWeeks = Math.max(nWeeks, weekOf(k, d) + 1); });
+  const abDay = a => (a.date || "").slice(0, 7) === k ? +a.date.slice(8) : 1; // contribution's day in this month
+  (m.abonos || []).forEach(a => { nWeeks = Math.max(nWeeks, weekOf(k, abDay(a)) + 1); });
   const weeks = Array.from({ length: nWeeks }, (_, i) => ({ label: weekLabel(k, i), cash: 0, gcash: 0, bank: 0, exp: 0, sal: 0, abono: 0 }));
   dayNums.forEach(d => { const r = m.days[d], w = weeks[weekOf(k, d)]; w.cash += r.cash; w.gcash += r.gcash; w.bank += r.bank; w.exp += r.exp; });
-  const emp = [], own = [];
+  const emp = [], own = [], ownP = [], abW = weeks.map(() => ({})), abN = {};
+  const addAb = (i, n, v) => { if (!weeks[i]) return; if (!own.includes(n)) own.push(n); weeks[i].abono += v; abW[i][n] = (abW[i][n] || 0) + v; abN[n] = (abN[n] || 0) + v; };
   (m.payroll || []).forEach((p, i) => {
     Object.keys(p.sal).forEach(n => { if (!emp.includes(n)) emp.push(n); });
-    Object.keys(p.abono).forEach(n => { if (!own.includes(n)) own.push(n); });
-    if (weeks[i]) { weeks[i].sal = sum(Object.values(p.sal)); weeks[i].abono = sum(Object.values(p.abono)); }
+    Object.keys(p.abono).forEach(n => { if (!ownP.includes(n)) ownP.push(n); addAb(i, n, p.abono[n]); });
+    if (weeks[i]) weeks[i].sal = sum(Object.values(p.sal));
   });
+  (m.abonos || []).forEach(a => addAb(weekOf(k, abDay(a)), a.name, a.amount));
   const T = f => sum(weeks.map(w => w[f]));
   const tot = { cash: T("cash"), gcash: T("gcash"), bank: T("bank"), exp: T("exp"), sal: T("sal"), abono: T("abono") };
   tot.sales = tot.cash + tot.gcash + tot.bank;
   tot.net = tot.sales - tot.exp - tot.sal;
-  return { dayNums, weeks, emp, own, tot };
+  return { dayNums, weeks, emp, own, ownP, abW, abN, tot };
 }
 
 /* ---------- views ---------- */
@@ -630,17 +640,36 @@ function renderRecords() {
 
   // payroll
   let t = "<table><tr><th>Week</th>" + c.emp.map(n => `<th class='n'>${esc(n)}</th>`).join("") + "<th class='n'>Total salary</th>" +
-          c.own.map(n => `<th class='n'>${esc(n)} (abono)</th>`).join("") + "</tr>";
+          c.ownP.map(n => `<th class='n'>${esc(n)} (abono, from notes)</th>`).join("") + "</tr>";
   c.weeks.forEach((w, i) => {
     const pr = (m.payroll || [])[i] || { sal: {}, abono: {} };
     t += `<tr><td>${esc(w.label)}</td>` +
       c.emp.map(n => `<td><input type="number" step="any" data-pw="${i}" data-kind="sal" data-name="${esc(n)}" value="${pr.sal[n] || 0}"></td>`).join("") +
       `<td class="n">${fmt(w.sal)}</td>` +
-      c.own.map(n => `<td><input type="number" step="any" data-pw="${i}" data-kind="abono" data-name="${esc(n)}" value="${pr.abono[n] || 0}"></td>`).join("") + "</tr>";
+      c.ownP.map(n => `<td><input type="number" step="any" data-pw="${i}" data-kind="abono" data-name="${esc(n)}" value="${pr.abono[n] || 0}"></td>`).join("") + "</tr>";
   });
   t += "</table>";
-  pay.innerHTML = c.emp.length ? t : "<p class='muted'>No salary section was found in the pasted notes.</p>";
+  pay.innerHTML = (c.emp.length || c.ownP.length ? t : "<p class='muted'>No weekly salary yet. Add an employee name below, then type the amount for each week.</p>") +
+    `<p style="margin-top:10px"><input type="text" id="payName" placeholder="Employee name" maxlength="60" style="width:200px"> <button id="payAdd">Add employee</button></p>`;
+  renderAbonos(m);
   renderPayments(m, c);
+}
+
+// Owner contributions are rows in m.abonos: [{id, name, amount, type, date, note}], counted in the weekly abono by date.
+const AB_TYPES = ["Salary", "Bills", "Others"];
+const abTypeSel = (attr, v) => `<select ${attr}>${AB_TYPES.map(t => `<option${t === v ? " selected" : ""}>${t}</option>`).join("")}</select>`;
+function renderAbonos(m) {
+  const mp = `min="${current}-01" max="${current}-${String(daysIn(current)).padStart(2, "0")}"`;
+  document.getElementById("abForm").innerHTML = `<input id="abName" type="text" placeholder="Owner name" maxlength="60"> <input id="abAmt" type="number" step="any" min="0" placeholder="Amount"> ${abTypeSel('id="abType"', "Salary")} <input id="abDate" type="date" value="${current}-01" ${mp}> <input id="abNote" type="text" placeholder="Note (optional)" maxlength="200"> <button id="abAdd">Add contribution</button>`;
+  const rows = m.abonos || [], f = i => (recFiles && recFiles["abo-" + rows[i].id]) || [];
+  document.getElementById("abTable").innerHTML = rows.length ? "<table style='width:auto'><tr><th>Date</th><th>Name</th><th>Amount</th><th>Type</th><th>Note</th><th>Files</th><th></th></tr>" +
+    rows.map((a, i) => `<tr><td><input type="date" data-ab="${i}" data-f="date" value="${esc(a.date)}" ${mp} style="width:140px"></td>` +
+      `<td><input type="text" data-ab="${i}" data-f="name" value="${esc(a.name)}" maxlength="60" style="width:200px"></td>` +
+      `<td><input type="number" step="any" min="0" data-ab="${i}" data-f="amount" value="${a.amount}" style="width:110px"></td>` +
+      `<td>${abTypeSel(`data-ab="${i}" data-f="type"`, a.type)}</td>` +
+      `<td><input type="text" data-ab="${i}" data-f="note" value="${esc(a.note || "")}" maxlength="200" style="width:240px"></td>` +
+      `<td><div class="files">${f(i).length ? `<button type="button" data-rfshow="abo-${a.id}">Show files (${f(i).length})</button>` : ""}<button type="button" data-rfadd="abo-${a.id}">Add files</button></div></td>` +
+      `<td><button class="danger" data-abdel="${i}">x</button></td></tr>`).join("") + `<tr class="tot"><td colspan="2">TOTAL</td><td style="padding-left:12px">${fmt(sum(rows.map(a => a.amount)))}</td><td colspan="4"></td></tr></table>` : "<p class='muted'>No owner contributions added yet.</p>";
 }
 
 // Salary payments are a log in m.payments: [{name, amount, src, date, note}]. They never feed compute().
@@ -731,7 +760,7 @@ function renderReport() {
   <tr><td>Less: Expenses</td><td class="n">${fmt(T.exp)}</td></tr>
   <tr><td>Less: Salaries</td><td class="n">${fmt(T.sal)}</td></tr>
   <tr class="tot"><td>Net after expenses and salaries</td><td class="n">${nc(T.net)}</td></tr>
-  <tr><td>Owner contributions (abono)${c.own.length ? ": " + c.own.map(n => `${esc(n)} ${fmt(sum((m.payroll||[]).map(x => x.abono[n] || 0)))}`).join(" + ") : ""}</td><td class="n">${fmt(T.abono)}</td></tr>
+  <tr><td>Owner contributions (abono)${c.own.length ? ": " + c.own.map(n => `${esc(n)} ${fmt(c.abN[n])}`).join(" + ") : ""}</td><td class="n">${fmt(T.abono)}</td></tr>
   <tr class="tot"><td>Net after owner contributions (abono)</td><td class="n">${nc(T.net + T.abono)}</td></tr></table>`;
   if (T.net < 0 && T.abono > 0) h += `<div class="note">The net is negative because salaries and expenses were more than sales. ${T.net + T.abono >= 0 ? "The owner contributions (abono) covered the gap." : "The owner contributions (abono) covered part of the gap."}</div>`;
   else if (T.net < 0) h += `<div class="note">The net is negative because salaries and expenses were more than sales.</div>`;
@@ -748,9 +777,11 @@ function renderReport() {
 
   if (c.own.length) {
     h += `<h2>Owner Contributions (abono)</h2><table><tr><th>Week</th>${c.own.map(n => `<th class="n">${esc(n)}</th>`).join("")}<th class="n">Total</th></tr>`;
-    c.weeks.forEach((w, i) => { const pr = (m.payroll || [])[i] || { abono: {} };
-      h += `<tr><td>${esc(w.label)}</td>${c.own.map(n => `<td class="n">${fmt(pr.abono[n] || 0)}</td>`).join("")}<td class="n">${fmt(w.abono)}</td></tr>`; });
-    h += `<tr class="tot"><td>Month</td>${c.own.map(n => `<td class="n">${fmt(sum((m.payroll||[]).map(x => x.abono[n] || 0)))}</td>`).join("")}<td class="n">${fmt(T.abono)}</td></tr></table>`;
+    c.weeks.forEach((w, i) => {
+      h += `<tr><td>${esc(w.label)}</td>${c.own.map(n => `<td class="n">${fmt(c.abW[i][n] || 0)}</td>`).join("")}<td class="n">${fmt(w.abono)}</td></tr>`; });
+    h += `<tr class="tot"><td>Month</td>${c.own.map(n => `<td class="n">${fmt(c.abN[n])}</td>`).join("")}<td class="n">${fmt(T.abono)}</td></tr></table>`;
+    if ((m.abonos || []).length) h += `<table><tr><th>Date</th><th>Name</th><th>Type</th><th class="n">Amount</th><th>Note</th></tr>` +
+      [...m.abonos].sort((a, b) => a.date < b.date ? -1 : 1).map(a => `<tr><td>${esc(a.date)}</td><td>${esc(a.name)}</td><td>${esc(a.type)}</td><td class="n">${fmt(a.amount)}</td><td>${esc(a.note || "")}</td></tr>`).join("") + `</table>`;
   }
   if (hasPay) {
     h += `<h2>Salary Breakdown</h2><table><tr><th>Week</th>${c.emp.map(n => `<th class="n">${esc(n)}</th>`).join("")}<th class="n">Total</th></tr>`;
@@ -969,6 +1000,7 @@ async function loadRecFiles(k) {
     const list = (await (await api("GET", `/api/files?month=${p.y}-${String(p.mo + 1).padStart(2, "0")}`)).json()).files;
     recFiles = {}; recKey = k; for (const f of list) (recFiles[+f.day.slice(8)] = recFiles[+f.day.slice(8)] || []).push(f);
     for (const x of state.months[k].payments || []) recFiles["pay-" + x.id] = (await (await api("GET", "/api/files/pay-" + x.id)).json()).files;
+    for (const x of state.months[k].abonos || []) recFiles["abo-" + x.id] = (await (await api("GET", "/api/files/abo-" + x.id)).json()).files;
   } catch (e) { recFiles = {}; recKey = k; }
   if (current === k) renderRecords();
 }
@@ -1014,9 +1046,9 @@ $("rmUpload").onclick = async () => {
   $("rmUpload").disabled = false; recFiles = null; renderRecords();
 };
 function openRecModal(d) {
-  const p = keyParts(current), pay = String(d).startsWith("pay-");
+  const p = keyParts(current), pay = /^(pay|abo)-/.test(String(d));
   rmDay = pay ? d : `${p.y}-${String(p.mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`; rmFiles = []; rmWarn = "";
-  $("rmTitle").textContent = `Add files for ${pay ? "this salary payment" : MON[p.mo] + " " + d} (optional, image or PDF, at most 5 MB together)`;
+  $("rmTitle").textContent = `Add files for ${pay ? (String(d).startsWith("abo-") ? "this owner contribution" : "this salary payment") : MON[p.mo] + " " + d} (optional, image or PDF, at most 5 MB together)`;
   rmRender(); rm.showModal();
 }
 
@@ -1209,6 +1241,41 @@ document.getElementById("payTable").addEventListener("change", e => {
   while (m.payroll.length <= i) m.payroll.push({ label: "", sal: {}, abono: {} });
   m.payroll[i][t.dataset.kind][t.dataset.name] = parseFloat(t.value) || 0;
   save(); renderRecords();
+});
+document.getElementById("payTable").addEventListener("click", e => {
+  if (e.target.id !== "payAdd") return;
+  const name = document.getElementById("payName").value.trim(), kind = "sal";
+  if (!name) { alert("Please type a name."); return; }
+  const m = state.months[current]; if (!m.payroll) m.payroll = [];
+  if (!m.payroll.length) m.payroll.push({ label: "", sal: {}, abono: {} });
+  if (m.payroll[0][kind][name] === undefined) m.payroll[0][kind][name] = 0;
+  save(); renderRecords();
+});
+document.getElementById("abForm").addEventListener("click", e => {
+  if (e.target.id !== "abAdd") return;
+  const v = id => document.getElementById(id).value, name = v("abName").trim(), amount = parseFloat(v("abAmt")), date = v("abDate");
+  if (!name || !(amount > 0) || date.slice(0, 7) !== current) { alert("Please enter the owner name, an amount above zero, and a date inside this month."); return; }
+  const m = state.months[current]; (m.abonos = m.abonos || []).push({ id: crypto.randomUUID().replace(/-/g, "").slice(0, 12), name, amount, type: v("abType"), date, note: v("abNote").trim() });
+  save(); renderRecords();
+});
+document.getElementById("abTable").addEventListener("change", e => {
+  const t = e.target, i = t.dataset.ab; if (i === undefined) return;
+  const a = state.months[current].abonos[i], f = t.dataset.f;
+  if (f === "amount") { const n = parseFloat(t.value); if (!(n > 0)) { alert("The amount must be above zero."); renderRecords(); return; } a.amount = n; }
+  else if (f === "date") { if (t.value.slice(0, 7) !== current) { alert("The date must be inside this month."); renderRecords(); return; } a.date = t.value; }
+  else if (f === "name") { if (!t.value.trim()) { alert("The name cannot be empty."); renderRecords(); return; } a.name = t.value.trim(); }
+  else a[f] = t.value;
+  save(); renderRecords();
+});
+document.getElementById("abTable").addEventListener("click", async e => {
+  const t = e.target.dataset;
+  if (t.rfadd) { openRecModal(t.rfadd); return; }
+  if (t.rfshow) { showFiles(t.rfshow); return; }
+  if (t.abdel !== undefined && confirm("Delete this owner contribution and its files?")) {
+    const [x] = state.months[current].abonos.splice(t.abdel, 1);
+    try { for (const f of (recFiles && recFiles["abo-" + x.id]) || []) await api("DELETE", "/api/file/" + f.id); } catch (err) { /* orphan files are harmless */ }
+    save(); recFiles = null; renderRecords();
+  }
 });
 document.getElementById("spForm").addEventListener("click", e => {
   if (e.target.id !== "spAdd") return;
