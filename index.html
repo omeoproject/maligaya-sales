@@ -696,7 +696,7 @@ function renderPayments(m, c) {
   const known = new Set(empNames(c)), other = pays.filter(x => !known.has(x.name));
   if (other.length) h += `<div class="msg warn">${other.length} payment(s) are for a name not in the salary notes: ${esc([...new Set(other.map(x => x.name))].join(", "))}. Check the spelling.</div>`;
   h += pays.length ? "<table><tr><th>Date</th><th>Employee</th><th class='n'>Amount</th><th>From</th><th>Note</th><th>Files</th><th></th></tr>" +
-    pays.map((x, i) => `<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td class="n">${fmt(x.amount)}</td><td>${esc(x.src)}</td><td>${esc(x.note)}</td><td>${(recFiles && recFiles["pay-" + x.id] || []).map(f => `<span class="fi">${thumb("/api/file/" + f.id, f.type)}<button type="button" class="danger" data-rfdel="${f.id}" title="Delete ${esc(f.name)}">x</button></span>`).join(" ")} <button type="button" data-rfadd="pay-${x.id}">Add files</button></td><td><button class="danger" data-spdel="${i}">x</button></td></tr>`).join("") + "</table>" : "<p class='muted'>No salary payments recorded yet.</p>";
+    pays.map((x, i) => `<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td class="n">${fmt(x.amount)}</td><td>${esc(x.src)}</td><td>${esc(x.note)}</td><td>${(recFiles && recFiles["pay-" + x.id] || []).map(f => `<span class="fi">${thumb("/api/file/" + f.id, f.type)}<button type="button" class="danger" data-rfdel="${f.id}" title="Delete ${esc(f.name)}">x</button></span>`).join(" ")} ${(recFiles && recFiles["pay-" + x.id] || []).length ? `<button type="button" data-rfshow="pay-${x.id}">Change type</button>` : ""} <button type="button" data-rfadd="pay-${x.id}">Add files</button></td><td><button class="danger" data-spdel="${i}">x</button></td></tr>`).join("") + "</table>" : "<p class='muted'>No salary payments recorded yet.</p>";
   document.getElementById("spTable").innerHTML = h;
 }
 
@@ -1014,7 +1014,7 @@ document.body.appendChild(rm);
 let rmDay = "", rmFiles = [], rmWarn = "";
 function rmRender() {
   $("rmList").innerHTML = (rmWarn ? `<div class="msg warn">${esc(rmWarn.trim())}</div>` : "") +
-    rmFiles.map((f, i) => `<div class="fi">${thumb(blobUrl(f), f.type)}<span>${esc(f.name || "pasted image")} (${sizeMB(f.size)})</span> <select data-rkind="${i}">${kindOpts(f.kind)}</select> <button type="button" data-rmx="${i}">Remove</button></div>`).join("");
+    rmFiles.map((f, i) => `<div class="fi">${thumb(blobUrl(f), f.type)}<span>${esc(f.name || "pasted image")} (${sizeMB(f.size)})</span> ${rmDay.startsWith("pay-") ? "" : `<select data-rkind="${i}">${kindOpts(f.kind)}</select>`} <button type="button" data-rmx="${i}">Remove</button></div>`).join("");
 }
 function rmAdd(list) {
   rmWarn = "";
@@ -1025,7 +1025,7 @@ function rmAdd(list) {
 `;
     else if (rmFiles.reduce((a, x) => a + x.size, 0) + f.size > MAXB) rmWarn += `${f.name} is too big: the limit is 5 MB for all files together.
 `;
-    else { f.kind = "income"; rmFiles.push(f); }
+    else { f.kind = rmDay.startsWith("pay-") ? "expense" : "income"; rmFiles.push(f); }
   }
   rmRender();
 }
@@ -1295,6 +1295,7 @@ document.getElementById("spForm").addEventListener("click", e => {
 document.getElementById("spTable").addEventListener("click", async e => {
   const t = e.target.dataset;
   if (t.rfadd) { openRecModal(t.rfadd); return; }
+  if (t.rfshow) { showFiles(t.rfshow); return; }
   if (t.rfdel) { if (confirm("Delete this file?")) { try { await api("DELETE", "/api/file/" + t.rfdel); } catch (x) { alert("Could not delete the file."); } recFiles = null; renderRecords(); } return; }
   if (t.spdel !== undefined && confirm("Delete this payment and its files?")) {
     const [x] = state.months[current].payments.splice(t.spdel, 1);
