@@ -873,7 +873,9 @@ let pending = [], fileWarn = "";
 // small preview of a file; clicking it opens the viewer. src is a saved-file url or a blob url.
 const thumb = (src, type) => type.startsWith("image/") ? `<img class="th" src="${src}" data-view="${src}" data-vtype="${esc(type)}" alt="">` : `<span class="th pdf" data-view="${src}" data-vtype="${esc(type)}">PDF</span>`;
 const blobUrl = f => f.u || (f.u = URL.createObjectURL(f));
-const kindName = k => k === "expense" ? "Expenses" : "Income";
+const KINDS = { income: "Income", expense: "Expenses", other: "Others" };
+const kindName = k => KINDS[k] || "Income";
+const kindOpts = k => Object.entries(KINDS).map(([v, t]) => `<option value="${v}"${(k || "income") === v ? " selected" : ""}>${t}</option>`).join("");
 const sizeMB = n => (n / 1048576).toFixed(2) + " MB";
 function addPending(list) {
   fileWarn = "";
@@ -894,7 +896,7 @@ async function renderFiles() {
   if (day) try { saved = (await (await api("GET", "/api/files/" + day)).json()).files; } catch (e) {}
   if ($("fDate").value !== day) return;
   $("fileList").innerHTML = (fileWarn ? `<div class="msg warn">${esc(fileWarn.trim())}</div>` : "") +
-    pending.map((f, i) => `<div class="fi">${thumb(blobUrl(f), f.type)}<span>${esc(f.name || "pasted image")} (${sizeMB(f.size)}, not saved yet)</span> <select data-pkind="${i}"><option value="income"${f.kind !== "expense" ? " selected" : ""}>Income</option><option value="expense"${f.kind === "expense" ? " selected" : ""}>Expenses</option></select> <button type="button" data-unpend="${i}">Remove</button></div>`).join("") +
+    pending.map((f, i) => `<div class="fi">${thumb(blobUrl(f), f.type)}<span>${esc(f.name || "pasted image")} (${sizeMB(f.size)}, not saved yet)</span> <select data-pkind="${i}">${kindOpts(f.kind)}</select> <button type="button" data-unpend="${i}">Remove</button></div>`).join("") +
     saved.map(f => `<div class="fi">${thumb("/api/file/" + f.id, f.type)}<span>${esc(f.name)} (${kindName(f.kind)})</span> <button type="button" data-fdel="${f.id}">Delete</button></div>`).join("");
 }
 async function uploadOne(day, f) {
@@ -941,7 +943,7 @@ document.body.appendChild(rm);
 let rmDay = "", rmFiles = [], rmWarn = "";
 function rmRender() {
   $("rmList").innerHTML = (rmWarn ? `<div class="msg warn">${esc(rmWarn.trim())}</div>` : "") +
-    rmFiles.map((f, i) => `<div class="fi">${thumb(blobUrl(f), f.type)}<span>${esc(f.name || "pasted image")} (${sizeMB(f.size)})</span> <select data-rkind="${i}"><option value="income"${f.kind !== "expense" ? " selected" : ""}>Income</option><option value="expense"${f.kind === "expense" ? " selected" : ""}>Expenses</option></select> <button type="button" data-rmx="${i}">Remove</button></div>`).join("");
+    rmFiles.map((f, i) => `<div class="fi">${thumb(blobUrl(f), f.type)}<span>${esc(f.name || "pasted image")} (${sizeMB(f.size)})</span> <select data-rkind="${i}">${kindOpts(f.kind)}</select> <button type="button" data-rmx="${i}">Remove</button></div>`).join("");
 }
 function rmAdd(list) {
   rmWarn = "";
@@ -1014,7 +1016,7 @@ vw.addEventListener("click", e => { // a click outside the box: back to the gall
 let vwDay = "";
 function showFiles(d) {
   vwDay = d; vwList = recFiles[d] || []; vwOne = false;
-  vw.innerHTML = `<div class="gal">` + (recFiles[d] || []).map(f => `<div class="fi">${thumb("/api/file/" + f.id, f.type)}<span>${esc(f.name)}</span><select data-fkind="${f.id}"><option value="income"${f.kind !== "expense" ? " selected" : ""}>Income</option><option value="expense"${f.kind === "expense" ? " selected" : ""}>Expenses</option></select><button type="button" class="danger" data-fdel="${f.id}">Delete</button></div>`).join("") + `</div>` +
+  vw.innerHTML = `<div class="gal">` + (recFiles[d] || []).map(f => `<div class="fi">${thumb("/api/file/" + f.id, f.type)}<span>${esc(f.name)}</span><select data-fkind="${f.id}">${kindOpts(f.kind)}</select><button type="button" class="danger" data-fdel="${f.id}">Delete</button></div>`).join("") + `</div>` +
     `<p><button type="button" id="vwClose">Close</button></p>`;
   vw.querySelector("#vwClose").onclick = () => vw.close();
   if (!vw.open) vw.showModal();
