@@ -18,7 +18,7 @@
   button.primary:hover { background:#163a5c; }
   button.big { font-size:16px; padding:10px 22px; }
   button.danger { border-color:var(--bad); color:var(--bad); padding:3px 8px; }
-  main { padding:16px 18px; max-width:1100px; margin:0 auto; }
+  main { padding:16px 18px; max-width:1300px; margin:0 auto; }
   .card { background:#fff; border:1px solid var(--line); border-radius:6px; padding:14px; margin-bottom:14px; }
   textarea { width:100%; min-height:260px; font-family:Consolas, monospace; font-size:13px; padding:8px; border:1px solid var(--line); border-radius:5px; }
   table { border-collapse:collapse; width:100%; margin:6px 0; }
@@ -46,6 +46,10 @@
   .col { flex:1; min-width:16px; height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; }
   .col i { width:100%; border-radius:3px 3px 0 0; }
   .col small { font-size:10px; }
+  .split { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; align-items:start; }
+  .side { max-height:85vh; overflow:auto; position:sticky; top:8px; }
+  .side table { font-size:12px; } .side tr[data-d] { cursor:pointer; } .side tr.new td { background:#e6f4ea; }
+  @media (max-width:900px) { .split { grid-template-columns:1fr; } .side { position:static; max-height:none; } }
   .msg { padding:8px 10px; border-radius:5px; margin-top:8px; white-space:pre-wrap; }
   .msg.ok { background:#e6f4ea; color:var(--ok); }
   .msg.warn { background:#fdecea; color:var(--bad); }
@@ -113,7 +117,7 @@
 <main>
 
 <!-- PASTE -->
-<section id="vPaste">
+<section id="vPaste"><div class="split"><div>
   <div class="card fm">
     <b>Add one day</b>
     <p class="muted">Pick a date. If that day is already saved, its numbers appear so you can correct them. You can also change any day later in Records.</p>
@@ -132,6 +136,8 @@
     <p><button class="primary big" id="btnAdd">Add to records</button> <button id="btnClear">Clear box</button></p>
     <div id="pasteMsg"></div>
   </div>
+</div>
+<div class="card side" id="side"></div></div>
 </section>
 
 <!-- DASHBOARD -->
@@ -164,7 +170,7 @@
 </main>
 <script>
 "use strict";
-const LOCKED = {"s":"vZbO18zSDiJWKqN8CHvRGA==","i":"+oZ9t1HK8qfUUDOF","c":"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"};
+const LOCKED = {"s":"hGGn9+98qGvQCTOaS9QeYQ==","i":"/1/qrWslOb6eo8qV","c":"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"};
 let SEED = {"months":{}};
 const KEY = "maligaya_sales_v1";
 const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
@@ -269,6 +275,20 @@ function checkNotes(text) {
   return { ok: true, msg, warns };
 }
 
+let justAdded = [];   // days to highlight on the right
+function renderSide() {
+  const el = document.getElementById("side");
+  if (!current) { el.innerHTML = "<b>Records</b><p class='muted'>Nothing saved yet. Add a day on the left.</p>"; return; }
+  const m = state.months[current], c = compute(current), p = keyParts(current);
+  let h = `<b>Records: ${MONFULL[p.mo]} ${p.y}</b> <span class="muted">(newest first; tap a row to correct it)</span><table><tr><th>Date</th><th class="n">Cash</th><th class="n">GCash</th><th class="n">Bank</th><th class="n">Total</th><th class="n">Expenses</th></tr>`;
+  c.dayNums.slice().reverse().forEach(d => {
+    const r = m.days[d];
+    h += `<tr data-d="${d}" class="${justAdded.includes(current + "-" + d) ? "new" : ""}"><td>${MON[p.mo]} ${d}</td><td class="n">${fmt(r.cash)}</td><td class="n">${fmt(r.gcash)}</td><td class="n">${fmt(r.bank)}</td><td class="n">${fmt(r.cash + r.gcash + r.bank)}</td><td class="n">${fmt(r.exp)}</td></tr>`;
+  });
+  h += `<tr class="tot"><td>TOTAL</td><td class="n">${fmt(c.tot.cash)}</td><td class="n">${fmt(c.tot.gcash)}</td><td class="n">${fmt(c.tot.bank)}</td><td class="n">${fmt(c.tot.sales)}</td><td class="n">${fmt(c.tot.exp)}</td></tr></table>`;
+  el.innerHTML = h;
+}
+
 function addToRecords(text) {
   const p = parseNotes(text);
   if (!p.days.length) return { ok: false, msg: "No 'Date: ...' entries were found. Check that the text was copied completely." };
@@ -289,6 +309,7 @@ function addToRecords(text) {
   if (p.ranges.length) fm.ranges = p.ranges;
   if (p.payroll.length) fm.payroll = p.payroll;
   save(); current = firstKey; refreshMonths();
+  justAdded = p.days.map(r => keyOf(r.y, r.mo) + "-" + r.d); renderSide();
   let msg = `Added ${added} day(s) to ${MONFULL[first.mo]} ${first.y}.` +
     (p.payroll.length ? ` Salary for ${p.payroll.length} week(s) saved.` : " No salary section found.") ;
   return { ok: true, msg, warns };
@@ -350,6 +371,7 @@ function compute(k) {
 function show(v) {
   ["Paste", "Records", "Report", "Dash"].forEach(n => document.getElementById("v" + n).classList.toggle("hidden", n !== v));
   [["Dash", "navDash"], ["Paste", "navPaste"], ["Records", "navRecords"], ["Report", "navReport"]].forEach(([n, id]) => document.getElementById(id).classList.toggle("on", n === v));
+  if (v === "Paste") renderSide();
   if (v === "Records") renderRecords();
   if (v === "Report") renderReport();
   if (v === "Dash") renderDash();
@@ -499,7 +521,9 @@ document.getElementById("navRecords").onclick = () => show("Records");
 document.getElementById("navReport").onclick = () => show("Report");
 document.getElementById("btnPrint").onclick = () => window.print();
 document.getElementById("monthSel").onchange = e => {
+  justAdded = [];
   current = e.target.value;
+  if (!document.getElementById("vPaste").classList.contains("hidden")) renderSide();
   if (!document.getElementById("vRecords").classList.contains("hidden")) renderRecords();
   if (!document.getElementById("vReport").classList.contains("hidden")) renderReport();
   if (!document.getElementById("vDash").classList.contains("hidden")) renderDash();
@@ -532,6 +556,12 @@ $("fDate").onchange = () => {   // load an existing day so it can be corrected
   $("fCash").value = r ? r.cash : ""; $("fGcash").value = r ? r.gcash : ""; $("fBank").value = r ? r.bank : ""; $("fExp").value = r ? r.note : "";
   $("dayMsg").innerHTML = r ? `<div class="msg ok">This day is already saved. Change the numbers and press Save to correct it.</div>` : "";
 };
+document.getElementById("side").onclick = e => {
+  const tr = e.target.closest("tr[data-d]"); if (!tr) return;
+  const q = keyParts(current);
+  $("fDate").value = `${q.y}-${String(q.mo + 1).padStart(2, "0")}-${String(tr.dataset.d).padStart(2, "0")}`;
+  $("fDate").onchange(); window.scrollTo({ top: 0, behavior: "smooth" });
+};
 $("btnDay").onclick = () => {
   const box = $("dayMsg"), bad = t => { box.innerHTML = `<div class="msg warn">${esc(t)}</div>`; box.scrollIntoView({ behavior: "smooth", block: "center" }); };
   if (!$("fDate").value) return bad("Please pick a date.");
@@ -544,6 +574,7 @@ $("btnDay").onclick = () => {
   const m = state.months[t.k] || (state.months[t.k] = { days: {}, ranges: [], payroll: [] }), note = $("fExp").value.trim();
   m.days[t.d] = { cash, gcash, bank, exp: expenseTotal(note), note, total: null };
   save(); current = t.k; refreshMonths();
+  justAdded = [t.k + "-" + t.d]; renderSide();
   box.innerHTML = `<div class="msg ok">Saved ${MON[t.mo]} ${t.d}: sales ${fmt(cash + gcash + bank)}, expenses ${fmt(expenseTotal(note))}.</div>` +
     `<p><button onclick="show('Dash')">Open Dashboard</button> <button onclick="show('Records')">Check it in Records</button> <button onclick="show('Report')">Open Monthly Report</button></p>`;
   box.scrollIntoView({ behavior: "smooth", block: "center" });
