@@ -75,6 +75,8 @@
   @media (max-width:900px) { .split { grid-template-columns:1fr; } .side { position:static; max-height:none; } }
   .wk { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:8px 0; border-bottom:1px solid #1d2b3a; }
   .wk input, .wk button { min-height:44px; }
+  .drop { border:1px dashed var(--line); border-radius:10px; padding:14px; color:var(--muted); margin-top:6px; }
+  .drop:focus, .drop.over { outline:none; border-color:var(--acc); }
   .msg { padding:10px 12px; border-radius:10px; margin-top:8px; white-space:pre-wrap; }
   .msg.ok { background:#0e2a24; color:var(--acc); }
   .msg.warn { background:#2a1119; color:#ff8a96; }
@@ -180,6 +182,11 @@
     <label>Bank<br><input type="number" id="fBank" min="0" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
     </div>
     <label style="display:block">Expenses (like in your notes, e.g. 75 + 235 comi)<br><input type="text" id="fExp" style="width:100%;max-width:420px"></label>
+    <div style="margin-top:12px"><b>Written sales or receipt (optional, image or PDF, at most 5 MB together)</b>
+      <div class="drop" id="drop" tabindex="0">Drop files here, click here and press Ctrl+V to paste an image, or <button type="button" id="btnPick">Choose files</button></div>
+      <input type="file" id="dayFiles" accept="image/*,.pdf" multiple class="hidden">
+      <div id="fileList"></div>
+    </div>
     <p><button class="primary big" id="btnDay">Save this day</button></p>
     <div id="dayMsg"></div>
   </div>
@@ -187,6 +194,7 @@
     <b>Or paste your sales notes</b>
     <p class="muted">Same format as your usual notes (Date / Cash / Gcash / Bank / Expenses, the weekly sales line, Salary and Abono). Pasting the same day again replaces it, so you can paste the whole month again at any time.</p>
     <textarea id="notes" placeholder="Date: october 3,2026&#10;&#10;Cash: 1150&#10;Gcash: 0&#10;Bank: 0&#10;--------------------&#10;Total sales: 1150&#10;&#10;Expenses: 75 + 235 comi"></textarea>
+    <p><label>Or upload your notes files (you can pick many .txt files)<br><input type="file" id="noteFiles" accept=".txt,text/plain" multiple></label></p>
     <p><button class="primary big" id="btnAdd">Add to records</button> <button id="btnClear">Clear box</button></p>
     <div id="pasteMsg"></div>
   </div>
@@ -633,6 +641,15 @@ document.getElementById("monthSel").onchange = e => {
   if (!document.getElementById("vReport").classList.contains("hidden")) renderReport();
   if (!document.getElementById("vDash").classList.contains("hidden")) renderDash();
 };
+// Files are read as text and appended to the box; the normal check and confirm step follows.
+document.getElementById("noteFiles").onchange = async e => {
+  const files = [...e.target.files];
+  const texts = await Promise.all(files.map(f => f.text()));
+  const box = document.getElementById("notes");
+  box.value = [box.value.trim(), ...texts.map(t => t.trim())].filter(Boolean).join("\n\n");
+  e.target.value = "";
+  document.getElementById("pasteMsg").innerHTML = `<div class="msg ok">${files.length} file(s) loaded. Press "Add to records" to check them.</div>`;
+};
 document.getElementById("btnClear").onclick = () => { document.getElementById("notes").value = ""; document.getElementById("pasteMsg").innerHTML = ""; };
 document.getElementById("btnAdd").onclick = () => {
   const c = checkNotes(document.getElementById("notes").value);
@@ -679,11 +696,63 @@ $("btnDay").onclick = () => {
   const m = state.months[t.k] || (state.months[t.k] = { days: {}, ranges: [], payroll: [] }), note = $("fExp").value.trim();
   m.days[t.d] = { cash, gcash, bank, exp: expenseTotal(note), note, total: null };
   save(); current = t.k; refreshMonths();
+  uploadPending();
   justAdded = [t.k + "-" + t.d]; renderSide();
   box.innerHTML = `<div class="msg ok">Saved ${MON[t.mo]} ${t.d}: sales ${fmt(cash + gcash + bank)}, expenses ${fmt(expenseTotal(note))}.</div>` +
     `<p><button onclick="show('Dash')">Open Dashboard</button> <button onclick="show('Records')">Check it in Records</button> <button onclick="show('Report')">Open Monthly Report</button></p>`;
   box.scrollIntoView({ behavior: "smooth", block: "center" });
 };
+
+/* ---------- day attachments (stored in D1 in ~1 MB base64 parts) ---------- */
+const MAXB = 5 * 1024 * 1024, PART = 1000000;
+let pending = [], fileWarn = "";
+const sizeMB = n => (n / 1048576).toFixed(2) + " MB";
+function addPending(list) {
+  fileWarn = "";
+  for (const f of list) {
+    if (!/^image\/|^application\/pdf$/.test(f.type)) { fileWarn += `${f.name}: only images and PDFs.
+`; continue; }
+    if (!f.size) { fileWarn += `${f.name || "Pasted image"} is empty, try again.
+`; continue; }
+    if (pending.reduce((a, x) => a + x.size, 0) + f.size > MAXB) { fileWarn += `${f.name} is too big: the limit is 5 MB for all files together.
+`; continue; }
+    pending.push(f);
+  }
+  renderFiles();
+}
+async function renderFiles() {
+  const day = $("fDate").value;
+  let saved = [];
+  if (day) try { saved = (await (await api("GET", "/api/files/" + day)).json()).files; } catch (e) {}
+  if ($("fDate").value !== day) return;
+  $("fileList").innerHTML = (fileWarn ? `<div class="msg warn">${esc(fileWarn.trim())}</div>` : "") +
+    pending.map((f, i) => `<div>${esc(f.name || "pasted image")} (${sizeMB(f.size)}, not saved yet) <button type="button" data-unpend="${i}">Remove</button></div>`).join("") +
+    saved.map(f => `<div>Saved: <a href="/api/file/${f.id}" target="_blank">${esc(f.name)}</a> <button type="button" data-fdel="${f.id}">Delete</button></div>`).join("");
+}
+async function uploadPending() {
+  const day = $("fDate").value, files = pending; pending = []; fileWarn = "";
+  try {
+    for (const f of files) {
+      const id = crypto.randomUUID().replace(/-/g, ""), data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(",")[1]); fr.readAsDataURL(f); });
+      for (let p = 0; p * PART < data.length; p++)
+        await api("PUT", `/api/files/${day}/${id}/${p}?name=${encodeURIComponent(f.name || "pasted-image.png")}&type=${encodeURIComponent(f.type)}`, data.slice(p * PART, (p + 1) * PART));
+    }
+  } catch (e) { alert("The day was saved, but a file could not be uploaded. Add the file again."); }
+  renderFiles();
+}
+$("btnPick").onclick = () => $("dayFiles").click();
+$("dayFiles").onchange = e => { addPending([...e.target.files]); e.target.value = ""; };
+$("drop").onclick = () => $("drop").focus();
+$("drop").onpaste = e => addPending([...e.clipboardData.files]);
+$("drop").ondragover = e => { e.preventDefault(); $("drop").classList.add("over"); };
+$("drop").ondragleave = () => $("drop").classList.remove("over");
+$("drop").ondrop = e => { e.preventDefault(); $("drop").classList.remove("over"); addPending([...e.dataTransfer.files]); };
+$("fileList").onclick = async e => {
+  const d = e.target.dataset;
+  if (d.unpend !== undefined) { pending.splice(+d.unpend, 1); renderFiles(); }
+  if (d.fdel && confirm("Delete this file?")) { try { await api("DELETE", "/api/file/" + d.fdel); } catch (x) { alert("Could not delete the file."); } renderFiles(); }
+};
+{ const load = $("fDate").onchange; $("fDate").onchange = () => { load(); renderFiles(); }; }
 
 document.getElementById("dailyTable").addEventListener("change", e => {
   const t = e.target, d = t.dataset.day; if (!d) return;
