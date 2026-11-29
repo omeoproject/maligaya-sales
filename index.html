@@ -20,7 +20,8 @@
   .body { flex:1; min-width:0; }
   header { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px 22px; border-bottom:1px solid var(--line); }
   header h1 { font-size:15px; margin:0; flex:1; min-width:120px; }
-  header label { color:var(--muted); font-size:14px; }
+  .tools { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:16px; }
+  .tools label { color:var(--muted); font-size:14px; }
   main { padding:22px; max-width:1300px; margin:0 auto; }
   button { font-family:inherit; font-size:15px; padding:10px 16px; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:10px; cursor:pointer; min-height:44px; }
   button:hover { background:#13222f; }
@@ -99,9 +100,9 @@
     nav button { flex-direction:column; justify-content:center; gap:3px; font-size:12px; line-height:1.15; padding:4px 2px; text-align:center; min-height:56px; }
     header { padding:10px 12px; }
     header h1 { flex:1 1 100%; font-size:17px; }
-    header label { flex:1 1 100%; }
-    header select { width:100%; font-size:16px; }
-    header button { flex:1; min-height:44px; }
+    .tools label { flex:1 1 100%; }
+    .tools select { width:100%; font-size:16px; }
+    .tools button { flex:1; min-height:44px; }
     main { padding:12px; }
     .card { padding:14px; }
     .hello { font-size:22px; }
@@ -121,7 +122,7 @@
   @page { size:A4; margin:12mm; }
   @media print {
     body { background:#fff; color:#000; }
-    header, aside, .no-print { display:none !important; }
+    header, aside, .tools, .no-print { display:none !important; }
     .app { display:block; padding:0; }
     main { padding:0; max-width:none; }
     .report { border:none; padding:0; }
@@ -143,13 +144,15 @@
 <div class="body">
 <header>
   <h1 id="pageTitle">Dashboard</h1>
+</header>
+<main>
+<div class="tools">
   <label>Month <select id="monthSel"></select></label>
   <button id="btnExport">Save backup</button>
   <button id="btnImport">Load backup</button>
   <button id="btnLogout">Sign out</button>
   <input type="file" id="fileIn" accept=".json" class="hidden">
-</header>
-<main>
+</div>
 
 <!-- PASTE -->
 <section id="vPaste"><div class="split"><div>
