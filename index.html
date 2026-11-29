@@ -159,6 +159,7 @@
     <button id="navPaste"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Add Sales</button>
     <button id="navRecords"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Records</button>
     <button id="navReport"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>Monthly Report</button>
+    <button id="navDocs"><svg viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v11H3z"/></svg>Documents</button>
   </nav>
   <div class="profile">
     <div class="who"><div class="av">A</div>admin</div>
@@ -242,6 +243,19 @@
   <div id="report" class="report"></div>
 </section>
 
+<!-- DOCUMENTS -->
+<section id="vDocs" class="hidden">
+  <div class="card">
+    <b>Upload a document</b>
+    <p class="muted">Contracts, business permit and other papers. PDF, JPG, PNG or DOCX, at most 5 MB per file. Only people who sign in can see them.</p>
+    <p><label>Title (optional)<br><input type="text" id="docTitle" maxlength="100" style="width:100%;max-width:420px"></label></p>
+    <div class="drop" id="docDrop">Drop a file here, press Ctrl+V to paste an image, or <button type="button" id="btnDocPick">Choose file</button> <span id="docName"></span></div>
+    <input type="file" id="docFile" accept=".pdf,.jpg,.jpeg,.png,.docx" class="hidden">
+    <p><button class="primary big" id="btnDocUp">Upload</button></p>
+    <div id="docMsg"></div>
+  </div>
+  <div class="card"><b>Your documents</b><div id="docList" style="overflow-x:auto"></div></div>
+</section>
 </main>
 </div></div>
 <script>
@@ -487,9 +501,11 @@ function compute(k) {
 
 /* ---------- views ---------- */
 function show(v) {
-  ["Paste", "Records", "Report", "Dash"].forEach(n => document.getElementById("v" + n).classList.toggle("hidden", n !== v));
-  [["Dash", "navDash"], ["Paste", "navPaste"], ["Records", "navRecords"], ["Report", "navReport"]].forEach(([n, id]) => document.getElementById(id).classList.toggle("on", n === v));
-  document.getElementById("pageTitle").textContent = { Dash: "Dashboard", Paste: "Add Sales", Records: "Records", Report: "Monthly Report" }[v];
+  ["Paste", "Records", "Report", "Dash", "Docs"].forEach(n => document.getElementById("v" + n).classList.toggle("hidden", n !== v));
+  [["Dash", "navDash"], ["Paste", "navPaste"], ["Records", "navRecords"], ["Report", "navReport"], ["Docs", "navDocs"]].forEach(([n, id]) => document.getElementById(id).classList.toggle("on", n === v));
+  document.getElementById("pageTitle").textContent = { Dash: "Dashboard", Paste: "Add Sales", Records: "Records", Report: "Monthly Report", Docs: "Documents" }[v];
+  document.querySelector(".tools").classList.toggle("hidden", v === "Docs");
+  if (v === "Docs") renderDocs();
   if (v === "Paste") renderSide();
   if (v === "Records") renderRecords();
   if (v === "Report") renderReport();
@@ -643,6 +659,45 @@ document.getElementById("navDash").onclick = () => show("Dash");
 document.getElementById("navPaste").onclick = () => show("Paste");
 document.getElementById("navRecords").onclick = () => show("Records");
 document.getElementById("navReport").onclick = () => show("Report");
+document.getElementById("navDocs").onclick = () => show("Docs");
+
+/* ---------- documents ---------- */
+const docMsg = (t, ok) => { $("docMsg").innerHTML = t ? `<div class="msg ${ok ? "ok" : "warn"}">${esc(t)}</div>` : ""; };
+const viewable = d => d.type.startsWith("image/") || d.type === "application/pdf"; // DOCX cannot be shown by browsers, so View downloads it
+const docThumb = d => viewable(d) ? thumb("/api/documents/" + d.id, d.type) : `<span class="th pdf">DOCX</span>`;
+async function renderDocs() {
+  let docs;
+  try { docs = (await (await api("GET", "/api/documents")).json()).documents; } catch (e) { $("docList").innerHTML = "<div class='msg warn'>Could not load the documents. Check your internet.</div>"; return; }
+  $("docList").innerHTML = !docs.length ? "<p class='muted'>No documents yet.</p>" :
+    "<table><tr><th></th><th>Title</th><th>File</th><th>Size</th><th>Uploaded</th><th></th></tr>" + docs.map(d =>
+      `<tr><td>${docThumb(d)}</td><td>${esc(d.title)}</td><td>${esc(d.name)}</td><td>${d.size < 1e6 ? Math.max(1, Math.round(d.size / 1e3)) + " KB" : (d.size / 1e6).toFixed(1) + " MB"}</td><td>${esc(d.created_at.slice(0, 10))}</td>` +
+      `<td style="white-space:nowrap">${viewable(d) ? `<button type="button" data-view="/api/documents/${d.id}" data-vtype="${esc(d.type)}">View</button>` : `<a href="/api/documents/${d.id}?download=1"><button type="button">View</button></a>`} ` +
+      `<a href="/api/documents/${d.id}?download=1"><button type="button">Download</button></a> ` +
+      `<button class="danger" style="min-height:44px;padding:10px 16px" data-del="${d.id}" data-t="${esc(d.title)}">Delete</button></td></tr>`).join("") + "</table>";
+  $("docList").querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+    if (!confirm(`Are you sure you want to delete "${b.dataset.t}"? This cannot be undone.`)) return;
+    try { await api("DELETE", "/api/documents/" + b.dataset.del); renderDocs(); } catch (e) { alert("Could not delete the document."); }
+  });
+}
+const docShow = () => { $("docName").textContent = $("docFile").files[0] ? $("docFile").files[0].name : ""; };
+document.getElementById("btnDocPick").onclick = () => $("docFile").click();
+document.getElementById("docFile").onchange = () => docShow();
+document.getElementById("docDrop").ondragover = e => { e.preventDefault(); e.currentTarget.classList.add("over"); };
+document.getElementById("docDrop").ondragleave = e => e.currentTarget.classList.remove("over");
+document.getElementById("docDrop").ondrop = e => { e.preventDefault(); e.currentTarget.classList.remove("over"); $("docFile").files = e.dataTransfer.files; docShow(); };
+document.addEventListener("paste", e => { // Ctrl+V of a copied image or file, while the Documents page is open
+  if ($("vDocs").classList.contains("hidden") || !e.clipboardData.files.length) return;
+  $("docFile").files = e.clipboardData.files; docShow();
+});
+document.getElementById("btnDocUp").onclick = async () => {
+  const f = $("docFile").files[0];
+  if (!f) return docMsg("Choose a file first.");
+  if (f.size > 5000000) return docMsg(`${f.name} is too big. The limit is 5 MB per file.`);
+  try {
+    await api("POST", `/api/documents?name=${encodeURIComponent(f.name)}&title=${encodeURIComponent($("docTitle").value)}`, f);
+    $("docFile").value = ""; docShow(); $("docTitle").value = ""; docMsg("Uploaded.", true); renderDocs();
+  } catch (e) { docMsg("Could not upload. Use a PDF, JPG, PNG or DOCX file of at most 5 MB, and check your internet."); }
+};
 document.getElementById("btnPrint").onclick = () => window.print();
 document.getElementById("monthSel").onchange = e => {
   justAdded = [];
