@@ -262,6 +262,10 @@
     <div id="payTable" style="overflow-x:auto"></div>
   </div>
   <div class="card">
+    <b>Weekly sales</b> <span class="muted">Type each week's income and expenses here. Cash on hand is Cash minus Others; type a number to change it, or clear the box to go back to automatic. Remaining to transfer is Salary minus Cash on hand.</span>
+    <div id="weekSales" style="overflow-x:auto"></div>
+  </div>
+  <div class="card">
     <b>Owner contributions (abono)</b>
     <p class="muted">Money an owner put in. Choose what it was used for (Salary, Bills or Others). Each row can be edited and can have files.</p>
     <div id="abForm"></div>
@@ -658,6 +662,26 @@ function renderRecords() {
     `<p style="margin-top:10px"><input type="text" id="payName" placeholder="Employee name" maxlength="60" style="width:200px"> <button id="payAdd">Add employee</button></p>`;
   renderAbonos(m);
   renderPayments(m, c);
+  renderWeekSales(m, c);
+}
+const nc = n => n < 0 ? `<span class="neg">${fmt(n)}</span>` : fmt(n);
+// m.wk = {weekIndex: {cash, gcash, bank, sal, oth, coh}} typed by the owner; coh missing = Cash - Others
+const WK_F = ["cash", "gcash", "bank", "sal", "oth", "coh"];
+function wkOf(m, i) {
+  const r = (m.wk && m.wk[i]) || {}, n = f => r[f] || 0;
+  return { cash: n("cash"), gcash: n("gcash"), bank: n("bank"), sal: n("sal"), oth: n("oth"), coh: r.coh !== undefined ? r.coh : n("cash") - n("oth"), cohSet: r.coh !== undefined };
+}
+function renderWeekSales(m, c) {
+  const box = (i, f, v, set) => `<td><input type="number" step="any" data-wk2="${i}" data-f="${f}" value="${set === false || v === undefined ? "" : v}" style="width:90px"></td>`;
+  let t = "<table><tr><th rowspan='2'>Week</th><th class='n' colspan='4'>Income</th><th class='n' colspan='3'>Expenses</th><th class='n' rowspan='2'>Cash on hand</th><th class='n' rowspan='2'>Remaining to transfer</th></tr>" +
+    "<tr><th class='n'>Cash</th><th class='n'>GCash</th><th class='n'>Bank transfer</th><th class='n'>Total</th><th class='n'>Salary</th><th class='n'>Others</th><th class='n'>Total</th></tr>";
+  c.weeks.forEach((w, i) => {
+    const r = (m.wk && m.wk[i]) || {}, x = wkOf(m, i);
+    t += `<tr><td>${esc(w.label)}</td>` + ["cash", "gcash", "bank"].map(f => box(i, f, r[f])).join("") + `<td class="n">${fmt(x.cash + x.gcash + x.bank)}</td>` +
+      box(i, "sal", r.sal) + box(i, "oth", r.oth) + `<td class="n">${fmt(x.sal + x.oth)}</td>` +
+      `<td><input type="number" step="any" data-wk2="${i}" data-f="coh" value="${x.coh}" style="width:90px"></td><td class="n"><b>${nc(x.sal - x.coh)}</b></td></tr>`;
+  });
+  document.getElementById("weekSales").innerHTML = t + "</table>";
 }
 
 // Owner contributions are rows in m.abonos: [{id, name, amount, type, date, note}], counted in the weekly abono by date.
@@ -757,7 +781,6 @@ function renderReport() {
   const el = document.getElementById("report");
   if (!current) { el.innerHTML = "<p>No records yet. Paste your notes first.</p>"; return; }
   const m = state.months[current], c = compute(current), p = keyParts(current), T = c.tot;
-  const nc = n => n < 0 ? `<span class="neg">${fmt(n)}</span>` : fmt(n);
   const today = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
   const hasPay = c.emp.length > 0;
   let h = `<img class="rlogo" src="${LOGO}" alt="Noah's Bark Pet Grooming"><h1>Maligaya Sales Report: ${MONFULL[p.mo]} ${p.y}</h1>
@@ -785,6 +808,8 @@ function renderReport() {
     h += `<tr><td>${esc(w.label)}</td><td class="n">${fmt(w.cash)}</td><td class="n">${fmt(w.gcash)}</td><td class="n">${fmt(w.bank)}</td><td class="n">${fmt(w.exp)}</td><td class="n">${fmt(w.sal)}</td><td class="n">${fmt(w.exp + w.sal)}</td><td class="n">${fmt(s)}</td><td class="n">${fmt(w.abono)}</td><td class="n">${nc(s - w.exp - w.sal)}</td></tr>`;
   });
   h += `<tr class="tot"><td>Month</td><td class="n">${fmt(T.cash)}</td><td class="n">${fmt(T.gcash)}</td><td class="n">${fmt(T.bank)}</td><td class="n">${fmt(T.exp)}</td><td class="n">${fmt(T.sal)}</td><td class="n">${fmt(T.exp + T.sal)}</td><td class="n">${fmt(T.sales)}</td><td class="n">${fmt(T.abono)}</td><td class="n">${nc(T.net)}</td></tr></table>`;
+  h += `<h2>Weekly Sales Record</h2><table><tr><th>Week</th><th class="n">Cash</th><th class="n">GCash</th><th class="n">Bank transfer</th><th class="n">Total income</th><th class="n">Salary</th><th class="n">Others</th><th class="n">Cash on hand</th><th class="n">Remaining to transfer</th></tr>` +
+    c.weeks.map((w, i) => { const x = wkOf(m, i); return `<tr><td>${esc(w.label)}</td><td class="n">${fmt(x.cash)}</td><td class="n">${fmt(x.gcash)}</td><td class="n">${fmt(x.bank)}</td><td class="n">${fmt(x.cash + x.gcash + x.bank)}</td><td class="n">${fmt(x.sal)}</td><td class="n">${fmt(x.oth)}</td><td class="n">${nc(x.coh)}</td><td class="n">${nc(x.sal - x.coh)}</td></tr>`; }).join("") + `</table>`;
   const best = c.weeks.reduce((a, w) => (w.cash + w.gcash + w.bank) > (a.cash + a.gcash + a.bank) ? w : a, c.weeks[0]);
   const bd = c.dayNums.reduce((a, d) => { const r = m.days[d], s = r.cash + r.gcash + r.bank; return s > a.s ? { d, s } : a; }, { d: 0, s: -1 });
   if (T.sales > 0) h += `<div class="note">Best week: ${esc(best.label)} (${fmt(best.cash + best.gcash + best.bank)}). Best day: ${MON[p.mo]} ${bd.d} (${fmt(bd.s)}).</div>`;
@@ -1252,6 +1277,13 @@ document.getElementById("dailyTable").addEventListener("click", async e => {
   if (d && confirm("Delete this day?")) { delete state.months[current].days[d]; editDays.delete(d); save(); renderRecords(); }
 });
 document.getElementById("btnEditAll").addEventListener("click", () => { editAll = !editAll; editDays.clear(); renderRecords(); });
+document.getElementById("weekSales").addEventListener("change", e => {
+  const t = e.target; if (t.dataset.wk2 === undefined) return;
+  const m = state.months[current]; if (!m.wk) m.wk = {};
+  const r = m.wk[t.dataset.wk2] || (m.wk[t.dataset.wk2] = {});
+  if (t.value.trim() === "") delete r[t.dataset.f]; else r[t.dataset.f] = parseFloat(t.value) || 0;
+  save(); renderRecords();
+});
 document.getElementById("payTable").addEventListener("change", e => {
   const t = e.target; if (t.dataset.pw === undefined) return;
   const m = state.months[current], i = +t.dataset.pw;
