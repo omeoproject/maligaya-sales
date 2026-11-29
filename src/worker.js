@@ -75,6 +75,31 @@ export default {
       await env.DB.prepare("DELETE FROM months WHERE ym = ?1").bind(m[1]).run();
       return json({ ok: true });
     }
+    const f = /^\/api\/files\/(\d{4}-\d{2}-\d{2})(?:\/([a-f0-9]{32})\/(\d{1,2}))?$/.exec(path);
+    if (f && method === "GET" && !f[2]) {
+      const { results } = await env.DB.prepare("SELECT id, name, type FROM files WHERE day = ?1 AND part = 0").bind(f[1]).all();
+      return json({ files: results });
+    }
+    if (f && method === "PUT" && f[2]) {
+      const part = +f[3], data = await req.text();
+      if (part > 12 || !data || data.length > 1100000) return json({ error: "Bad file part." }, 400);
+      const name = (url.searchParams.get("name") || "file").slice(0, 100), type = url.searchParams.get("type") || "";
+      await env.DB.prepare("INSERT OR REPLACE INTO files (id, part, day, name, type, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6)").bind(f[2], part, f[1], part ? null : name, part ? null : type, data).run();
+      return json({ ok: true });
+    }
+    const g = /^\/api\/file\/([a-f0-9]{32})$/.exec(path);
+    if (g && method === "GET") {
+      const { results } = await env.DB.prepare("SELECT name, type, data FROM files WHERE id = ?1 ORDER BY part").bind(g[1]).all();
+      if (!results.length) return json({ error: "Not found." }, 404);
+      const bytes = new Blob(results.map(r => unb64(r.data)));
+      // only images and PDFs are shown in the browser; nosniff stops anything else from running as a page
+      const type = /^(image\/(png|jpeg|gif|webp)|application\/pdf)$/.test(results[0].type) ? results[0].type : "application/octet-stream";
+      return new Response(bytes, { headers: { "Content-Type": type, "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store" } });
+    }
+    if (g && method === "DELETE") {
+      await env.DB.prepare("DELETE FROM files WHERE id = ?1").bind(g[1]).run();
+      return json({ ok: true });
+    }
     return json({ error: "Not found." }, 404);
   },
 };
