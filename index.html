@@ -258,7 +258,7 @@
     <p><button id="btnAddWeek">Add a week</button> <button id="btnResetWeeks">Reset to automatic</button></p>
   </div>
   <div class="card">
-    <b>Salary and owner contributions (abono)</b>
+    <b>Weekly salary</b> <span class="muted">(what you owe each employee per week)</span>
     <div id="payTable" style="overflow-x:auto"></div>
   </div>
   <div class="card">
@@ -639,13 +639,14 @@ function renderRecords() {
   document.getElementById("dayWarn").innerHTML = warnList(current).map(w => `<div class="msg warn">${esc(w)}</div>`).join("");
 
   // payroll
-  let t = "<table><tr><th>Week</th>" + c.emp.map(n => `<th class='n'>${esc(n)}</th>`).join("") + "<th class='n'>Total salary</th>" +
-          c.ownP.map(n => `<th class='n'>${esc(n)} (abono, from notes)</th>`).join("") + "</tr>";
+  const xb = (n, kind) => ` <button type="button" class="danger" data-paydel="${esc(n)}" data-kind="${kind}" title="Remove ${esc(n)}">x</button>`;
+  let t = "<table style='width:auto'><tr><th>Week</th>" + c.emp.map(n => `<th>${esc(n)}${xb(n, "sal")}</th>`).join("") + "<th>Total salary</th>" +
+          c.ownP.map(n => `<th>${esc(n)} (abono, from notes)${xb(n, "abono")}</th>`).join("") + "</tr>";
   c.weeks.forEach((w, i) => {
     const pr = (m.payroll || [])[i] || { sal: {}, abono: {} };
     t += `<tr><td>${esc(w.label)}</td>` +
       c.emp.map(n => `<td><input type="number" step="any" data-pw="${i}" data-kind="sal" data-name="${esc(n)}" value="${pr.sal[n] || 0}"></td>`).join("") +
-      `<td class="n">${fmt(w.sal)}</td>` +
+      `<td style="padding-left:12px"><b>${fmt(w.sal)}</b></td>` +
       c.ownP.map(n => `<td><input type="number" step="any" data-pw="${i}" data-kind="abono" data-name="${esc(n)}" value="${pr.abono[n] || 0}"></td>`).join("") + "</tr>";
   });
   t += "</table>";
@@ -1243,6 +1244,13 @@ document.getElementById("payTable").addEventListener("change", e => {
   save(); renderRecords();
 });
 document.getElementById("payTable").addEventListener("click", e => {
+  const dn = e.target.dataset;
+  if (dn.paydel !== undefined) {
+    const m = state.months[current], k = dn.kind, n = dn.paydel, amt = sum((m.payroll || []).map(x => x[k][n] || 0));
+    if (!confirm(amt ? `Remove ${n}? The ${fmt(amt)} entered for ${n} this month will be removed too.` : `Remove ${n} from this table?`)) return;
+    (m.payroll || []).forEach(x => { delete x[k][n]; });
+    save(); renderRecords(); return;
+  }
   if (e.target.id !== "payAdd") return;
   const name = document.getElementById("payName").value.trim(), kind = "sal";
   if (!name) { alert("Please type a name."); return; }
