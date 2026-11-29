@@ -718,6 +718,7 @@ function renderPayments(m, c) {
     <input id="spNote" type="text" placeholder="Note (optional)">
     <button id="spAdd">Add payment</button>`;
   const pays = m.payments || [];
+  pays.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0); // in place, so the row numbers used by Edit and x stay correct
   let h = "";
   h += pays.length ? "<table><tr><th>Date</th><th>Type</th><th class='n'>Amount</th><th>From</th><th>Note</th><th>Files</th><th></th></tr>" +
     pays.map((x, i) => `<tr>${i === editPay ? payEdit(x) : `<td>${esc(x.date)}</td><td>${esc(x.type || "Salary")}</td><td class="n">${fmt(x.amount)}</td><td>${esc(x.src)}</td><td>${esc(x.note)}</td>`}<td>${(recFiles && recFiles["pay-" + x.id] || []).map(f => `<span class="fi">${thumb("/api/file/" + f.id, f.type)}<button type="button" class="danger" data-rfdel="${f.id}" title="Delete ${esc(f.name)}">x</button></span>`).join(" ")} ${(recFiles && recFiles["pay-" + x.id] || []).length ? `<button type="button" data-rfshow="pay-${x.id}">Change type</button>` : ""} <button type="button" data-rfadd="pay-${x.id}">Add files</button></td><td>${i === editPay ? `<button data-spsave="${i}">Save</button> <button data-spcancel="1">Cancel</button>` : `<button data-spedit="${i}">Edit</button> <button class="danger" data-spdel="${i}">x</button>`}</td></tr>`).join("") + "</table>" : "<p class='muted'>No payments recorded yet.</p>";
