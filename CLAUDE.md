@@ -2,21 +2,27 @@
 
 ## What this is
 A single-file web app (`index.html`) that turns the owner's pasted daily sales notes into a printable monthly report.
-Runs entirely in the browser. No build step, no server, no dependencies. Hosted on GitHub Pages
-(https://omeoproject.github.io/maligaya-sales/).
+The page runs in the browser. Since 2026-11-29 it is hosted on Cloudflare Workers with D1 storage
+(https://maligaya-sales.omeodev8.workers.dev), so the owner and the business partner share one set of records.
+Deploy with Wrangler (see `README.md`). The old GitHub Pages site (https://omeoproject.github.io/maligaya-sales/)
+is retired and holds no data.
 
 ## Who uses it
 A small shop owner who reports sales on the 1st of every month. Not a developer. Keep the UI plain,
 big buttons, plain English. Currency is Philippine peso (PHP).
 
 ## Files
-- `index.html`: the whole app (HTML + CSS + JS in one file). Keep it that way.
+- `index.html`: the whole front end (HTML + CSS + JS in one file). Keep it that way.
+- `src/worker.js`: the Worker. Serves `index.html`, the login, and the JSON API.
+- `migrations/`: D1 schema. `wrangler.toml`: Worker config (name `maligaya-sales`, no custom domain).
+- `scripts/`: `make-hash.mjs` (password hash) and `import-data.mjs` (one-time data import).
 - `README.md`: short public description.
 
 ## Data privacy (important)
 - The repo and the live site are PUBLIC. Never commit real sales, salary, employee or owner data.
-- Since the owner's decision on 2026-11-09, `index.html` is the password-locked build: records are AES-encrypted inside it (`LOCKED`) and plain `SEED` must stay `{"months":{}}`. Never commit plain data or the password.
-- Records live only in the user's browser `localStorage` (key `maligaya_sales_v1`). Never add code that uploads data anywhere.
+- Records live in the Cloudflare D1 database, behind a login (user `admin`, shared by the owner and partner). The old AES `LOCKED` build and `localStorage` are gone.
+- Never commit the password, the `ADMIN_HASH` or `SESSION_SECRET` values, `.dev.vars`, or `import.sql`. Secrets go through `wrangler secret put`.
+- Records may only be sent to this app's own Worker API. Never upload them anywhere else.
 - Don't add analytics, trackers, or external scripts/fonts.
 
 ## Input format (the pasted notes)
@@ -57,11 +63,10 @@ Report must always say which days did not match their stated total.
 - Escape any user text inserted into HTML (`esc()`).
 
 ## Do not
-- Do not add a login, backend, or database.
+- Do not add more services, accounts or databases beyond the Worker, D1 and the single admin login, without asking.
 - Do not give financial advice; the app only totals what was entered.
 - Do not guess missing numbers. Show a warning and let the user fix it in Records.
 
 ## Local-only folder
 - `private/` is git-ignored. It holds the real October data and the data-filled copy of the app. Never commit or push it.
-- Keep `index.html` and the private data-filled copy in sync except for `const SEED`.
-- Rebuild the locked app: edit `private/app_plain.html` (unlocked copy), then run `node lock_app.mjs <password>` from `private/` and copy the result to `index.html`.
+- The October data is imported into D1 with `scripts/import-data.mjs`. The old locked-build workflow (`lock_app.mjs`, `app_plain.html`) is retired.
