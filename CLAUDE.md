@@ -70,3 +70,7 @@ Report must always say which days did not match their stated total.
 ## Local-only folder
 - `private/` is git-ignored. It holds the real October data and the data-filled copy of the app. Never commit or push it.
 - The October data is imported into D1 with `scripts/import-data.mjs`. The old locked-build workflow (`lock_app.mjs`, `app_plain.html`) is retired.
+
+## Showing results to the owner
+- Always paste the real output of tests and commands in the reply, not only a summary.
+- Show changes running locally: start `wrangler dev` (local D1, never `--remote`) and open it in Claude's built-in browser pane so the owner can see it. Say the local address and the test sign-in.

@@ -82,6 +82,12 @@
   .msg.warn { background:#2a1119; color:#ff8a96; }
   .muted { color:var(--muted); font-size:13px; }
   .hidden { display:none; }
+  .thumb { width:56px; height:56px; object-fit:cover; border:1px solid var(--line); border-radius:8px; cursor:pointer; display:block; background:#fff; }
+  .thumb.file { display:flex; align-items:center; justify-content:center; background:var(--card); color:var(--muted); font-size:12px; font-weight:bold; }
+  #docModal { position:fixed; inset:0; background:rgba(0,0,0,.8); z-index:50; display:flex; flex-direction:column; align-items:center; padding:16px; gap:10px; }
+  #docModal.hidden { display:none; }
+  #docModal img, #docModal iframe { flex:1; min-height:0; max-width:100%; border:0; border-radius:8px; object-fit:contain; }
+  #docModal iframe { width:min(900px,100%); background:#fff; }
   .neg { color:var(--bad); font-weight:bold; }
   .help ol { margin:6px 0 0; padding-left:20px; line-height:1.7; }
 
@@ -151,6 +157,7 @@
     <button id="navPaste"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Add Sales</button>
     <button id="navRecords"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Records</button>
     <button id="navReport"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>Monthly Report</button>
+    <button id="navDocs"><svg viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v11H3z"/></svg>Documents</button>
   </nav>
   <div class="profile">
     <div class="who"><div class="av">A</div>admin</div>
@@ -234,6 +241,20 @@
   <div id="report" class="report"></div>
 </section>
 
+<div id="docModal" class="hidden"><button type="button" id="docClose">Close</button><div id="docView" style="display:contents"></div></div>
+<!-- DOCUMENTS -->
+<section id="vDocs" class="hidden">
+  <div class="card">
+    <b>Upload a document</b>
+    <p class="muted">Contracts, business permit and other papers. PDF, JPG, PNG or DOCX, at most 5 MB per file. Only people who sign in can see them.</p>
+    <p><label>Title (optional)<br><input type="text" id="docTitle" maxlength="100" style="width:100%;max-width:420px"></label></p>
+    <div class="drop" id="docDrop">Drop a file here, press Ctrl+V to paste an image, or <button type="button" id="btnDocPick">Choose file</button> <span id="docName"></span></div>
+    <input type="file" id="docFile" accept=".pdf,.jpg,.jpeg,.png,.docx" class="hidden">
+    <p><button class="primary big" id="btnDocUp">Upload</button></p>
+    <div id="docMsg"></div>
+  </div>
+  <div class="card"><b>Your documents</b><div id="docList" style="overflow-x:auto"></div></div>
+</section>
 </main>
 </div></div>
 <script>
@@ -478,9 +499,11 @@ function compute(k) {
 
 /* ---------- views ---------- */
 function show(v) {
-  ["Paste", "Records", "Report", "Dash"].forEach(n => document.getElementById("v" + n).classList.toggle("hidden", n !== v));
-  [["Dash", "navDash"], ["Paste", "navPaste"], ["Records", "navRecords"], ["Report", "navReport"]].forEach(([n, id]) => document.getElementById(id).classList.toggle("on", n === v));
-  document.getElementById("pageTitle").textContent = { Dash: "Dashboard", Paste: "Add Sales", Records: "Records", Report: "Monthly Report" }[v];
+  ["Paste", "Records", "Report", "Dash", "Docs"].forEach(n => document.getElementById("v" + n).classList.toggle("hidden", n !== v));
+  [["Dash", "navDash"], ["Paste", "navPaste"], ["Records", "navRecords"], ["Report", "navReport"], ["Docs", "navDocs"]].forEach(([n, id]) => document.getElementById(id).classList.toggle("on", n === v));
+  document.getElementById("pageTitle").textContent = { Dash: "Dashboard", Paste: "Add Sales", Records: "Records", Report: "Monthly Report", Docs: "Documents" }[v];
+  document.querySelector(".tools").classList.toggle("hidden", v === "Docs");
+  if (v === "Docs") renderDocs();
   if (v === "Paste") renderSide();
   if (v === "Records") renderRecords();
   if (v === "Report") renderReport();
@@ -507,7 +530,7 @@ function renderRecords() {
       `<td class="n">${fmt(r.cash + r.gcash + r.bank)}</td>` +
       `<td><input type="number" data-day="${d}" data-f="exp" value="${r.exp}"></td>` +
       `<td><input type="text" class="note" data-day="${d}" data-f="note" value="${esc(r.note)}"></td>` +
-      `<td><button class="danger" data-del="${d}">x</button></td></tr>`;
+      `<td><button class="danger" style="min-height:44px;padding:10px 16px" data-del="${d}">x</button></td></tr>`;
   });
   h += `<tr class="tot"><td colspan="2">TOTAL</td><td class="n">${fmt(c.tot.cash)}</td><td class="n">${fmt(c.tot.gcash)}</td><td class="n">${fmt(c.tot.bank)}</td><td class="n">${fmt(c.tot.sales)}</td><td class="n">${fmt(c.tot.exp)}</td><td colspan="2"></td></tr></table>`;
   box.innerHTML = h;
@@ -632,6 +655,55 @@ document.getElementById("navDash").onclick = () => show("Dash");
 document.getElementById("navPaste").onclick = () => show("Paste");
 document.getElementById("navRecords").onclick = () => show("Records");
 document.getElementById("navReport").onclick = () => show("Report");
+document.getElementById("navDocs").onclick = () => show("Docs");
+
+/* ---------- documents ---------- */
+const docMsg = (t, ok) => { $("docMsg").innerHTML = t ? `<div class="msg ${ok ? "ok" : "warn"}">${esc(t)}</div>` : ""; };
+const isImg = d => d.type.startsWith("image/"), isPdf = d => d.type === "application/pdf";
+const thumb = d => isImg(d) ? `<img class="thumb" data-view="${d.id}" src="/api/documents/${d.id}" alt="${esc(d.title)}">` : `<div class="thumb file" data-view="${d.id}">${isPdf(d) ? "PDF" : "DOCX"}</div>`;
+function viewDoc(d) { // images and PDFs open in a big window; DOCX cannot be shown by browsers, so it is downloaded
+  if (!isImg(d) && !isPdf(d)) { location.href = `/api/documents/${d.id}?download=1`; return; }
+  $("docView").innerHTML = isImg(d) ? `<img src="/api/documents/${d.id}" alt="${esc(d.title)}">` : `<iframe src="/api/documents/${d.id}" title="${esc(d.title)}"></iframe>`;
+  $("docModal").classList.remove("hidden");
+}
+const closeDoc = () => { $("docModal").classList.add("hidden"); $("docView").innerHTML = ""; };
+document.getElementById("docClose").onclick = closeDoc;
+document.getElementById("docModal").onclick = e => { if (e.target.id === "docModal") closeDoc(); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeDoc(); });
+async function renderDocs() {
+  let docs;
+  try { docs = (await (await api("GET", "/api/documents")).json()).documents; } catch (e) { $("docList").innerHTML = "<div class='msg warn'>Could not load the documents. Check your internet.</div>"; return; }
+  $("docList").innerHTML = !docs.length ? "<p class='muted'>No documents yet.</p>" :
+    "<table><tr><th></th><th>Title</th><th>File</th><th>Size</th><th>Uploaded</th><th></th></tr>" + docs.map(d =>
+      `<tr><td>${thumb(d)}</td><td>${esc(d.title)}</td><td>${esc(d.name)}</td><td>${d.size < 1e6 ? Math.max(1, Math.round(d.size / 1e3)) + " KB" : (d.size / 1e6).toFixed(1) + " MB"}</td><td>${esc(d.created_at.slice(0, 10))}</td>` +
+      `<td style="white-space:nowrap"><button type="button" data-view="${d.id}">View</button> ` +
+      `<a href="/api/documents/${d.id}?download=1"><button type="button">Download</button></a> ` +
+      `<button class="danger" style="min-height:44px;padding:10px 16px" data-del="${d.id}" data-t="${esc(d.title)}">Delete</button></td></tr>`).join("") + "</table>";
+  $("docList").querySelectorAll("[data-view]").forEach(b => b.onclick = () => viewDoc(docs.find(d => d.id === b.dataset.view)));
+  $("docList").querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+    if (!confirm(`Are you sure you want to delete "${b.dataset.t}"? This cannot be undone.`)) return;
+    try { await api("DELETE", "/api/documents/" + b.dataset.del); renderDocs(); } catch (e) { alert("Could not delete the document."); }
+  });
+}
+const docShow = () => { $("docName").textContent = $("docFile").files[0] ? $("docFile").files[0].name : ""; };
+document.getElementById("btnDocPick").onclick = () => $("docFile").click();
+document.getElementById("docFile").onchange = () => docShow();
+document.getElementById("docDrop").ondragover = e => { e.preventDefault(); e.currentTarget.classList.add("over"); };
+document.getElementById("docDrop").ondragleave = e => e.currentTarget.classList.remove("over");
+document.getElementById("docDrop").ondrop = e => { e.preventDefault(); e.currentTarget.classList.remove("over"); $("docFile").files = e.dataTransfer.files; docShow(); };
+document.addEventListener("paste", e => { // Ctrl+V of a copied image or file, while the Documents page is open
+  if ($("vDocs").classList.contains("hidden") || !e.clipboardData.files.length) return;
+  $("docFile").files = e.clipboardData.files; docShow();
+});
+document.getElementById("btnDocUp").onclick = async () => {
+  const f = $("docFile").files[0];
+  if (!f) return docMsg("Choose a file first.");
+  if (f.size > 5000000) return docMsg(`${f.name} is too big. The limit is 5 MB per file.`);
+  try {
+    await api("POST", `/api/documents?name=${encodeURIComponent(f.name)}&title=${encodeURIComponent($("docTitle").value)}`, f);
+    $("docFile").value = ""; docShow(); $("docTitle").value = ""; docMsg("Uploaded.", true); renderDocs();
+  } catch (e) { docMsg("Could not upload. Use a PDF, JPG, PNG or DOCX file of at most 5 MB, and check your internet."); }
+};
 document.getElementById("btnPrint").onclick = () => window.print();
 document.getElementById("monthSel").onchange = e => {
   justAdded = [];

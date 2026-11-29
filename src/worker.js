@@ -1,6 +1,8 @@
 "use strict";
 import html from "../index.html";
 
+const DOC_MAX = 5000000, DOC_PART = 1000000; // bytes; a D1 row holds 2 MB, so a file is stored in parts
+const DOC_TYPES = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
 const DAYS30 = 30 * 24 * 3600;
 const enc = new TextEncoder();
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -98,6 +100,40 @@ export default {
     }
     if (g && method === "DELETE") {
       await env.DB.prepare("DELETE FROM files WHERE id = ?1").bind(g[1]).run();
+      return json({ ok: true });
+    }
+    if (path === "/api/documents" && method === "GET") {
+      const { results } = await env.DB.prepare("SELECT id, title, name, type, size, created_at FROM documents ORDER BY created_at DESC, rowid DESC").all();
+      return json({ documents: results });
+    }
+    if (path === "/api/documents" && method === "POST") {
+      const name = (url.searchParams.get("name") || "").slice(0, 150), title = (url.searchParams.get("title") || "").slice(0, 100).trim() || name;
+      const ext = (/\.([a-z0-9]+)$/i.exec(name) || [])[1]?.toLowerCase();
+      if (!DOC_TYPES[ext]) return json({ error: "Only PDF, JPG, PNG and DOCX files can be uploaded." }, 400);
+      const bytes = await req.arrayBuffer();
+      if (!bytes.byteLength) return json({ error: "That file is empty." }, 400);
+      if (bytes.byteLength > DOC_MAX) return json({ error: `That file is too big. The limit is ${DOC_MAX / 1e6} MB per file.` }, 413);
+      const id = crypto.randomUUID().replace(/-/g, "");
+      const b = new Uint8Array(bytes), parts = [];
+      for (let i = 0; i < b.length; i += DOC_PART) { // btoa in small slices: spreading 1 MB into fromCharCode overflows the stack
+        let bin = ""; for (let j = i; j < Math.min(i + DOC_PART, b.length); j += 8192) bin += String.fromCharCode(...b.subarray(j, Math.min(j + 8192, i + DOC_PART, b.length)));
+        parts.push(env.DB.prepare("INSERT INTO document_parts (id, part, data) VALUES (?1, ?2, ?3)").bind(id, i / DOC_PART, btoa(bin)));
+      }
+      await env.DB.batch([env.DB.prepare("INSERT INTO documents (id, title, name, type, size) VALUES (?1, ?2, ?3, ?4, ?5)").bind(id, title, name, DOC_TYPES[ext], b.length), ...parts]);
+      return json({ ok: true, id });
+    }
+    const d = /^\/api\/documents\/([a-f0-9]{32})$/.exec(path);
+    if (d && method === "GET") {
+      const r = await env.DB.prepare("SELECT name, type FROM documents WHERE id = ?1").bind(d[1]).first();
+      if (!r) return json({ error: "Not found." }, 404);
+      const { results } = await env.DB.prepare("SELECT data FROM document_parts WHERE id = ?1 ORDER BY part").bind(d[1]).all();
+      // PDFs and images open in the browser; DOCX (and ?download=1) is saved instead. nosniff stops anything running as a page.
+      const inline = r.type !== DOC_TYPES.docx && !url.searchParams.has("download");
+      return new Response(new Blob(results.map(p => unb64(p.data))), { headers: { "Content-Type": r.type, "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store",
+        "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(r.name)}` } });
+    }
+    if (d && method === "DELETE") {
+      await env.DB.batch([env.DB.prepare("DELETE FROM document_parts WHERE id = ?1").bind(d[1]), env.DB.prepare("DELETE FROM documents WHERE id = ?1").bind(d[1])]);
       return json({ ok: true });
     }
     return json({ error: "Not found." }, 404);
