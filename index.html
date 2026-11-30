@@ -98,6 +98,7 @@
   .muted { color:var(--muted); font-size:13px; }
   .hidden { display:none; }
   .neg { color:var(--bad); font-weight:bold; }
+  .ok { color:#2ecc71; font-weight:bold; }
   .help ol { margin:6px 0 0; padding-left:20px; line-height:1.7; }
 
   /* report: always white and black, on screen and on paper */
@@ -109,6 +110,7 @@
   .report th { background:#e9eef3; }
   .report tr.tot td { background:#f0f0f0; }
   .report .neg { color:#b00020; }
+  .report .ok { color:#0a7a2f; }
   .report .sub { font-size:12px; margin-bottom:6px; }
   .report .note { font-size:11px; margin:3px 0; }
   .sign { margin-top:30px; display:flex; gap:40px; }
@@ -291,6 +293,7 @@
 <!-- REPORT -->
 <section id="vReport" class="hidden">
   <p class="no-print"><button class="primary big" id="btnPrint">Print / Save as PDF</button>
+  <button class="big" id="btnSumImg">Download summary (image)</button>
   <span class="muted">In the print window choose "Save as PDF" as the printer to make a PDF.</span></p>
   <div id="report" class="report"></div>
 </section>
@@ -672,6 +675,7 @@ function renderRecords() {
   renderShareSent(m, c);
   renderWeekSales(m, c);
 }
+const nys = n => Math.abs(n) < 0.005 ? `<span class="ok">0</span>` : nc(n); // "Not yet sent": zero shows green, never -0
 const nc = n => n < 0 ? `<span class="neg">${fmt(n)}</span>` : fmt(n);
 // m.wk = {weekIndex: {cash, gcash, bank, sal, oth, coh}} typed by the owner; coh missing = Cash - Others
 const WK_F = ["cash", "gcash", "bank", "sal", "oth", "coh"];
@@ -737,7 +741,7 @@ function renderShareSent(m, c) {
   const net = netAfter(m, c), got = n => sum(L.filter(x => x.name === n).map(x => x.amount));
   const bad = Math.abs(sum(sharesOf(m).map(q => q[1])) - 100) > 0.001;
   const due = "<table><tr><th>Co-owner</th><th class='n'>Share</th><th class='n'>Amount to share</th><th class='n'>Sent</th><th class='n'>Not yet sent</th></tr>" +
-    sharesOf(m).map(([n, pc]) => `<tr><td>${n}</td><td class="n"><input type="number" step="any" min="0" max="100" data-shpct="${esc(n)}" value="${pc}" style="width:70px"> %</td><td class="n">${nc(net * pc / 100)}</td><td class="n">${fmt(got(n))}</td><td class="n">${nc(net * pc / 100 - got(n))}</td></tr>`).join("") + "</table>" + (bad ? "<p class='muted'><b>Warning:</b> the shares do not add up to 100%.</p>" : "");
+    sharesOf(m).map(([n, pc]) => `<tr><td>${n}</td><td class="n"><input type="number" step="any" min="0" max="100" data-shpct="${esc(n)}" value="${pc}" style="width:70px"> %</td><td class="n">${nc(net * pc / 100)}</td><td class="n">${fmt(got(n))}</td><td class="n">${nys(net * pc / 100 - got(n))}</td></tr>`).join("") + "</table>" + (bad ? "<p class='muted'><b>Warning:</b> the shares do not add up to 100%.</p>" : "");
   document.getElementById("shTable").innerHTML = due + (L.length ? "<table><tr><th>Date</th><th>Co-owner</th><th class='n'>Amount sent</th><th>Note</th><th>Files</th><th></th></tr>" +
     L.map((x, i) => `<tr>${i === editSh ? `<td><input type="date" id="esDate" value="${esc(x.date)}"></td><td><select id="esName">${SHARES.map(q => `<option${q[0] === x.name ? " selected" : ""}>${q[0]}</option>`).join("")}</select></td><td><input type="number" step="any" min="0" id="esAmt" value="${x.amount}" style="width:110px"></td><td><input type="text" id="esNote" value="${esc(x.note || "")}" maxlength="200"></td>` : `<td>${esc(x.date)}</td><td>${esc(x.name)}</td><td class="n">${fmt(x.amount)}</td><td>${esc(x.note || "")}</td>`}<td>${f(x).map(q => `<span class="fi">${thumb("/api/file/" + q.id, q.type)}<button type="button" class="danger" data-rfdel="${q.id}" title="Delete ${esc(q.name)}">x</button></span>`).join(" ")} <button type="button" data-rfadd="shr-${x.id}">Add files</button></td><td>${i === editSh ? `<button data-shsave="${i}">Save</button> <button data-shcancel="1">Cancel</button>` : `<button data-shedit="${i}">Edit</button> <button class="danger" data-shdel="${i}">x</button>`}</td></tr>`).join("") + "</table>" : "<p class='muted'>Nothing sent yet.</p>");
 }
@@ -818,7 +822,7 @@ function renderReport() {
   const today = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
   const hasPay = c.emp.length > 0;
   const wkNet = netAfter(m, c);
-  let h = `<img class="rlogo" src="${LOGO}" alt="Noah's Bark Pet Grooming"><h1>Maligaya Sales Report: ${MONFULL[p.mo]} ${p.y}</h1>
+  let h = `<div id="sumBox"><img class="rlogo" src="${LOGO}" alt="Noah's Bark Pet Grooming"><h1>Maligaya Sales Report: ${MONFULL[p.mo]} ${p.y}</h1>
   <div class="sub">Report date: ${today} &nbsp;|&nbsp; Amounts in PHP</div>
 
   <h2>Monthly Summary</h2>
@@ -836,8 +840,9 @@ function renderReport() {
   <tr class="tot"><td>Net after owner contributions (abono)</td><td class="n">${nc(wkNet + T.abono)}</td></tr></table>`;
   const SS = m.shareSent || [], sent = n => sum(SS.filter(x => x.name === n).map(x => x.amount));
   h += `<table><tr><th>Co-owner share of net after expenses and salaries</th><th class="n">Share</th><th class="n">Amount</th><th class="n">Sent</th><th class="n">Not yet sent</th></tr>` +
-    sharesOf(m).map(([n, pc]) => `<tr><td>${n}</td><td class="n">${pc}%</td><td class="n">${nc(wkNet * pc / 100)}</td><td class="n">${fmt(sent(n))}</td><td class="n">${nc(wkNet * pc / 100 - sent(n))}</td></tr>`).join("") + `</table>` +
+    sharesOf(m).map(([n, pc]) => `<tr><td>${n}</td><td class="n">${pc}%</td><td class="n">${nc(wkNet * pc / 100)}</td><td class="n">${fmt(sent(n))}</td><td class="n">${nys(wkNet * pc / 100 - sent(n))}</td></tr>`).join("") + `</table>` +
     (SS.length ? `<table><tr><th>Date sent</th><th>Co-owner</th><th class="n">Amount</th><th>Note</th></tr>${SS.map(x => `<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td class="n">${fmt(x.amount)}</td><td>${esc(x.note || "")}</td></tr>`).join("")}</table>` : "");
+  h += `</div>`; // end of #sumBox (the downloadable image)
   if (T.net < 0 && T.abono > 0) h += `<div class="note">The net is negative because salaries and expenses were more than sales. ${T.net + T.abono >= 0 ? "The owner contributions (abono) covered the gap." : "The owner contributions (abono) covered part of the gap."}</div>`;
   else if (T.net < 0) h += `<div class="note">The net is negative because salaries and expenses were more than sales.</div>`;
 
@@ -957,6 +962,20 @@ document.getElementById("btnDocUp").onclick = async () => {
   } catch (e) { docMsg("Could not upload. Use a PDF, JPG, PNG or DOCX file of at most 5 MB, and check your internet."); }
 };
 document.getElementById("btnPrint").onclick = () => window.print();
+document.getElementById("btnSumImg").onclick = () => { // Monthly Summary box -> PNG, drawn by the browser (SVG foreignObject), nothing leaves the page
+  const box = $("sumBox"); if (!box) return;
+  const w = box.offsetWidth, S = 2;
+  const css = "*{box-sizing:border-box;font-family:Arial,sans-serif}.rlogo{display:block;width:90px;margin:0 0 6px}h1{font-size:20px;margin:0 0 2px}h2{font-size:14px;margin:16px 0 4px;border-bottom:1.5px solid #000;padding-bottom:2px}.sub{font-size:12px;margin-bottom:6px}table{border-collapse:collapse;width:100%;margin:6px 0}th,td{border:1px solid #666;padding:3px 6px;font-size:12px;color:#000;text-align:left}th{background:#e9eef3}tr.tot td{font-weight:bold;background:#f0f0f0}.n{text-align:right}.neg{color:#b00020}.ok{color:#0a7a2f;font-weight:bold}";
+  const t = document.createElement("div"); // measure with the image's own styles, so nothing is cut off
+  t.style.cssText = `position:absolute;left:-9999px;width:${w}px`; t.innerHTML = `<style>${css}</style>` + box.outerHTML; document.body.appendChild(t);
+  const hh = t.offsetHeight + 4; t.remove();
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w * S}" height="${hh * S}" viewBox="0 0 ${w} ${hh}"><foreignObject width="${w}" height="${hh}"><div xmlns="http://www.w3.org/1999/xhtml" style="background:#fff;color:#000;width:${w}px"><style>${css}</style>${new XMLSerializer().serializeToString(box)}</div></foreignObject></svg>`;
+  const img = new Image();
+  img.onload = () => { const cv = document.createElement("canvas"); cv.width = w * S; cv.height = hh * S; cv.getContext("2d").drawImage(img, 0, 0);
+    cv.toBlob(b => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `maligaya-summary-${current}.png`; a.click(); URL.revokeObjectURL(a.href); }); };
+  img.onerror = () => alert("Could not make the image.");
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+};
 document.getElementById("monthSel").onchange = e => {
   justAdded = [];
   current = e.target.value; recFiles = null;
