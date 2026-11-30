@@ -842,9 +842,9 @@ function renderReport() {
       `<tr><td>Less: Payments (salary, bills, others)</td><td class="n">${fmt(pg)}</td><td class="n">${fmt(pb)}</td><td class="n">${fmt(pg + pb)}</td></tr>` +
       `<tr class="tot"><td>Remaining</td><td class="n">${nc(T.gcash - pg)}</td><td class="n">${nc(T.bank - pb)}</td><td class="n">${nc(T.gcash + T.bank - pg - pb)}</td></tr></table>`;
     const P = m.payments || [], ty = [...new Set(P.map(x => x.type || "Salary"))];
-    const part = t => { const L = P.filter(x => (x.type || "Salary") === t), by = ["Cash", "GCash", "Bank"].map(s => [s, sum(L.filter(x => x.src === s).map(x => x.amount))]).filter(q => q[1]);
+    const part = (t, noCash) => { const L = P.filter(x => (x.type || "Salary") === t && !(noCash && x.src === "Cash")), by = ["Cash", "GCash", "Bank"].map(s => [s, sum(L.filter(x => x.src === s).map(x => x.amount))]).filter(q => q[1]);
       return `${esc(t)} ${fmt(sum(L.map(x => x.amount)))} (${by.map(q => `${q[0]} ${fmt(q[1])}`).join(", ")})`; };
-    if (P.length) h += `<div class="note"><b>Payments summary:</b> ${ty.map(part).join("; ")}. Total payments ${fmt(sum(P.map(x => x.amount)))}.</div>`; }
+    if (P.length) h += `<div class="note"><b>Payments summary:</b> ${ty.map(part).concat(P.some(x => (x.type || "Salary") === "Salary" && x.src !== "Cash") ? [part("Salary", 1)] : []).join("; ")}. Total payments ${fmt(sum(P.map(x => x.amount)))}.</div>`; }
   { const tc = k => sum(c.dayNums.map(d => catsOf(m.days[d])[k]));
     h += `<h2>Expenses by Category</h2><table><tr><th>Category</th><th class="n">Amount</th></tr>` +
       CATS.filter(([k]) => k !== "salary").map(([k, t]) => `<tr><td>${t}</td><td class="n">${fmt(tc(k))}</td></tr>`).join("") +
