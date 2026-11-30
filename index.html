@@ -964,7 +964,7 @@ document.getElementById("btnDocUp").onclick = async () => {
 document.getElementById("btnPrint").onclick = () => window.print();
 document.getElementById("btnSumImg").onclick = () => { // Monthly Summary box -> PNG, drawn by the browser (SVG foreignObject), nothing leaves the page
   const box = $("sumBox"); if (!box) return;
-  const w = box.offsetWidth, S = 2;
+  const w = 720, S = 2; // fixed compact width, so the PNG is small on any screen
   const css = "*{box-sizing:border-box;font-family:Arial,sans-serif}.rlogo{display:block;width:90px;margin:0 0 6px}h1{font-size:20px;margin:0 0 2px}h2{font-size:14px;margin:16px 0 4px;border-bottom:1.5px solid #000;padding-bottom:2px}.sub{font-size:12px;margin-bottom:6px}table{border-collapse:collapse;width:100%;margin:6px 0}th,td{border:1px solid #666;padding:3px 6px;font-size:12px;color:#000;text-align:left}th{background:#e9eef3}tr.tot td{font-weight:bold;background:#f0f0f0}.n{text-align:right}.neg{color:#b00020}.ok{color:#0a7a2f;font-weight:bold}";
   const t = document.createElement("div"); // measure with the image's own styles, so nothing is cut off
   t.style.cssText = `position:absolute;left:-9999px;width:${w}px`; t.innerHTML = `<style>${css}</style>` + box.outerHTML; document.body.appendChild(t);
