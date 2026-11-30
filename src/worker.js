@@ -96,7 +96,7 @@ export default {
       return json({ ok: true });
     }
     // key is a day (2026-11-07), a salary payment ("pay-" + 12 hex), an owner contribution ("abo-" + 12 hex) or a co-owner expense ("cex-" + 12 hex)
-    const f = /^\/api\/files\/(\d{4}-\d{2}-\d{2}|pay-[a-f0-9]{12}|abo-[a-f0-9]{12}|wk-\d{4}-\d{2}-\d{1,2}|cex-[a-f0-9]{12})(?:\/([a-f0-9]{32})\/(\d{1,2}))?$/.exec(path);
+    const f = /^\/api\/files\/(\d{4}-\d{2}-\d{2}|pay-[a-f0-9]{12}|abo-[a-f0-9]{12}|wk-\d{4}-\d{2}-\d{1,2}|cex-[a-f0-9]{12}|shr-[a-f0-9]{12})(?:\/([a-f0-9]{32})\/(\d{1,2}))?$/.exec(path);
     if (f && method === "GET" && !f[2]) {
       const { results } = await env.DB.prepare("SELECT id, name, type, kind FROM files WHERE day = ?1 AND part = 0").bind(f[1]).all();
       return json({ files: results });
