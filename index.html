@@ -309,7 +309,7 @@
     <b id="cxHead">Add a co-owner expense</b>
     <p class="muted">Things a co-owner paid for the business, like buying a cage. Add the receipts or papers (images or PDFs, at most 5 MB together). This page does not change the sales reports.</p>
     <p style="display:flex;flex-wrap:wrap;gap:12px"><label>Co-owner name<br><input type="text" id="cxName" list="cxNames" maxlength="60"></label>
-    <datalist id="cxNames"></datalist>
+    <datalist id="cxNames"><option value="Christian Ornopia"><option value="Romeo Bernardino IV"></datalist>
     <label>Amount (PHP)<br><input type="number" id="cxAmt" step="any" min="0"></label>
     <label>Date<br><input type="date" id="cxDate"></label></p>
     <p><label>What was it for?<br><input type="text" id="cxNote" maxlength="200" style="width:100%;max-width:420px" placeholder="Example: cage for the business"></label></p>
@@ -689,7 +689,7 @@ const AB_TYPES = ["Salary", "Bills", "Others"];
 const abTypeSel = (attr, v) => `<select ${attr}>${AB_TYPES.map(t => `<option${t === v ? " selected" : ""}>${t}</option>`).join("")}</select>`;
 function renderAbonos(m) {
   const mp = `min="${current}-01" max="${current}-${String(daysIn(current)).padStart(2, "0")}"`;
-  document.getElementById("abForm").innerHTML = `<input id="abName" type="text" placeholder="Owner name" maxlength="60"> <input id="abAmt" type="number" step="any" min="0" placeholder="Amount"> ${abTypeSel('id="abType"', "Salary")} <input id="abDate" type="date" value="${current}-01" ${mp}> <input id="abNote" type="text" placeholder="Note (optional)" maxlength="200"> <button id="abAdd">Add contribution</button>`;
+  document.getElementById("abForm").innerHTML = `<input id="abName" type="text" list="cxNames" placeholder="Owner name" maxlength="60"> <input id="abAmt" type="number" step="any" min="0" placeholder="Amount"> ${abTypeSel('id="abType"', "Salary")} <input id="abDate" type="date" value="${current}-01" ${mp}> <input id="abNote" type="text" placeholder="Note (optional)" maxlength="200"> <button id="abAdd">Add contribution</button>`;
   const rows = m.abonos || [], f = i => (recFiles && recFiles["abo-" + rows[i].id]) || [];
   document.getElementById("abTable").innerHTML = rows.length ? "<table style='width:auto'><tr><th>Date</th><th>Name</th><th>Amount</th><th>Type</th><th>Note</th><th>Files</th><th></th></tr>" +
     rows.map((a, i) => `<tr><td><input type="date" data-ab="${i}" data-f="date" value="${esc(a.date)}" ${mp} style="width:140px"></td>` +
@@ -1184,7 +1184,7 @@ $("cxRPrint").onclick = () => window.print();
 function renderCx() {
   const by = {}; let all = 0; for (const e of cx) { by[e.name] = (by[e.name] || 0) + e.amount; all += e.amount; }
   $("cxTot").innerHTML = "<table>" + Object.keys(by).sort().map(n => `<tr><td>${esc(n)}</td><td class="n">${fmt(by[n])}</td></tr>`).join("") + `<tr class="tot"><td>ALL CO-OWNERS</td><td class="n">${fmt(all)}</td></tr></table>`;
-  $("cxNames").innerHTML = Object.keys(by).map(n => `<option value="${esc(n)}">`).join("");
+  $("cxNames").innerHTML = [...new Set(["Christian Ornopia", "Romeo Bernardino IV", ...Object.keys(by)])].map(n => `<option value="${esc(n)}">`).join("");
   $("cxList").innerHTML = !cx.length ? "<p class='muted'>No expenses yet.</p>" :
     "<table><tr><th>Date</th><th>Co-owner</th><th>What for</th><th class='n'>Amount</th><th>Files</th><th></th></tr>" + cx.map(e => {
       const n = (cxSaved[e.id] || []).length;
