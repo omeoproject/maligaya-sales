@@ -723,6 +723,7 @@ const PAYTYPES = ["Salary", "Bills", "Others"], typeOpts = sel => PAYTYPES.map(t
 const newId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 12);
 const SHARES = [["Christian Ornopia", 60], ["Romeo Bernardino IV", 40]]; // co-owner profit split, percent
 // Shares sent are a log in m.shareSent: [{name, amount, date, note}]. They never feed compute().
+const sharesOf = m => SHARES.map(([n, d]) => [n, m.sharePct && m.sharePct[n] !== undefined ? m.sharePct[n] : d]); // percent can be changed per month in Records
 function netAfter(m, c) { return sum(c.weeks.map((w, i) => { const x = wkOf(m, i); return x.cash + x.gcash + x.bank - x.oth - x.sal; })); } // same as the Month row of Weekly Sales Record
 function renderShareSent(m, c) {
   document.getElementById("shForm").innerHTML = `<select id="shName">${SHARES.map(s => `<option>${s[0]}</option>`).join("")}</select>
@@ -734,8 +735,9 @@ function renderShareSent(m, c) {
   if (L.some(x => !x.id)) { L.forEach(x => { x.id = x.id || newId(); }); save(); } // records made before files existed
   const f = x => (recFiles && recFiles["shr-" + x.id]) || [];
   const net = netAfter(m, c), got = n => sum(L.filter(x => x.name === n).map(x => x.amount));
+  const bad = Math.abs(sum(sharesOf(m).map(q => q[1])) - 100) > 0.001;
   const due = "<table><tr><th>Co-owner</th><th class='n'>Share</th><th class='n'>Amount to share</th><th class='n'>Sent</th><th class='n'>Not yet sent</th></tr>" +
-    SHARES.map(([n, pc]) => `<tr><td>${n}</td><td class="n">${pc}%</td><td class="n">${nc(net * pc / 100)}</td><td class="n">${fmt(got(n))}</td><td class="n">${nc(net * pc / 100 - got(n))}</td></tr>`).join("") + "</table>";
+    sharesOf(m).map(([n, pc]) => `<tr><td>${n}</td><td class="n"><input type="number" step="any" min="0" max="100" data-shpct="${esc(n)}" value="${pc}" style="width:70px"> %</td><td class="n">${nc(net * pc / 100)}</td><td class="n">${fmt(got(n))}</td><td class="n">${nc(net * pc / 100 - got(n))}</td></tr>`).join("") + "</table>" + (bad ? "<p class='muted'><b>Warning:</b> the shares do not add up to 100%.</p>" : "");
   document.getElementById("shTable").innerHTML = due + (L.length ? "<table><tr><th>Date</th><th>Co-owner</th><th class='n'>Amount sent</th><th>Note</th><th>Files</th><th></th></tr>" +
     L.map((x, i) => `<tr>${i === editSh ? `<td><input type="date" id="esDate" value="${esc(x.date)}"></td><td><select id="esName">${SHARES.map(q => `<option${q[0] === x.name ? " selected" : ""}>${q[0]}</option>`).join("")}</select></td><td><input type="number" step="any" min="0" id="esAmt" value="${x.amount}" style="width:110px"></td><td><input type="text" id="esNote" value="${esc(x.note || "")}" maxlength="200"></td>` : `<td>${esc(x.date)}</td><td>${esc(x.name)}</td><td class="n">${fmt(x.amount)}</td><td>${esc(x.note || "")}</td>`}<td>${f(x).map(q => `<span class="fi">${thumb("/api/file/" + q.id, q.type)}<button type="button" class="danger" data-rfdel="${q.id}" title="Delete ${esc(q.name)}">x</button></span>`).join(" ")} <button type="button" data-rfadd="shr-${x.id}">Add files</button></td><td>${i === editSh ? `<button data-shsave="${i}">Save</button> <button data-shcancel="1">Cancel</button>` : `<button data-shedit="${i}">Edit</button> <button class="danger" data-shdel="${i}">x</button>`}</td></tr>`).join("") + "</table>" : "<p class='muted'>Nothing sent yet.</p>");
 }
@@ -834,7 +836,7 @@ function renderReport() {
   <tr class="tot"><td>Net after owner contributions (abono)</td><td class="n">${nc(wkNet + T.abono)}</td></tr></table>`;
   const SS = m.shareSent || [], sent = n => sum(SS.filter(x => x.name === n).map(x => x.amount));
   h += `<table><tr><th>Co-owner share of net after expenses and salaries</th><th class="n">Share</th><th class="n">Amount</th><th class="n">Sent</th><th class="n">Not yet sent</th></tr>` +
-    SHARES.map(([n, pc]) => `<tr><td>${n}</td><td class="n">${pc}%</td><td class="n">${nc(wkNet * pc / 100)}</td><td class="n">${fmt(sent(n))}</td><td class="n">${nc(wkNet * pc / 100 - sent(n))}</td></tr>`).join("") + `</table>` +
+    sharesOf(m).map(([n, pc]) => `<tr><td>${n}</td><td class="n">${pc}%</td><td class="n">${nc(wkNet * pc / 100)}</td><td class="n">${fmt(sent(n))}</td><td class="n">${nc(wkNet * pc / 100 - sent(n))}</td></tr>`).join("") + `</table>` +
     (SS.length ? `<table><tr><th>Date sent</th><th>Co-owner</th><th class="n">Amount</th><th>Note</th></tr>${SS.map(x => `<tr><td>${esc(x.date)}</td><td>${esc(x.name)}</td><td class="n">${fmt(x.amount)}</td><td>${esc(x.note || "")}</td></tr>`).join("")}</table>` : "");
   if (T.net < 0 && T.abono > 0) h += `<div class="note">The net is negative because salaries and expenses were more than sales. ${T.net + T.abono >= 0 ? "The owner contributions (abono) covered the gap." : "The owner contributions (abono) covered part of the gap."}</div>`;
   else if (T.net < 0) h += `<div class="note">The net is negative because salaries and expenses were more than sales.</div>`;
@@ -1395,6 +1397,12 @@ document.getElementById("shForm").addEventListener("click", e => {
   const m = state.months[current]; (m.shareSent = m.shareSent || []).push({ id: newId(), name: v("shName"), amount, date: v("shDate"), note: v("shNote").trim() });
   m.shareSent.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   save(); renderRecords();
+});
+document.getElementById("shTable").addEventListener("change", e => {
+  const n = e.target.dataset.shpct; if (n === undefined) return;
+  const v = parseFloat(e.target.value);
+  if (!(v >= 0 && v <= 100)) { alert("Please enter a percent from 0 to 100."); renderRecords(); return; }
+  const m = state.months[current]; (m.sharePct = m.sharePct || {})[n] = v; save(); renderRecords();
 });
 document.getElementById("shTable").addEventListener("click", async e => {
   const t = e.target.dataset;
