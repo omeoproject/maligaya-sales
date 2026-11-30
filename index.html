@@ -961,7 +961,11 @@ document.getElementById("btnDocUp").onclick = async () => {
     $("docFile").value = ""; docShow(); $("docTitle").value = ""; docMsg("Uploaded.", true); renderDocs();
   } catch (e) { docMsg("Could not upload. Use a PDF, JPG, PNG or DOCX file of at most 5 MB, and check your internet."); }
 };
-document.getElementById("btnPrint").onclick = () => window.print();
+document.getElementById("btnPrint").onclick = () => { // the browser suggests the page title as the PDF file name
+  if (!current) return window.print();
+  const old = document.title, p = keyParts(current); document.title = `Maligaya Sales Report ${MONFULL[p.mo]} ${p.y}`;
+  window.print(); document.title = old;
+};
 document.getElementById("btnSumImg").onclick = () => { // Monthly Summary box -> PNG, drawn by the browser (SVG foreignObject), nothing leaves the page
   const box = $("sumBox"); if (!box) return;
   const w = 720, S = 2; // fixed compact width, so the PNG is small on any screen
@@ -972,7 +976,7 @@ document.getElementById("btnSumImg").onclick = () => { // Monthly Summary box ->
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w * S}" height="${hh * S}" viewBox="0 0 ${w} ${hh}"><foreignObject width="${w}" height="${hh}"><div xmlns="http://www.w3.org/1999/xhtml" style="background:#fff;color:#000;width:${w}px"><style>${css}</style>${new XMLSerializer().serializeToString(box)}</div></foreignObject></svg>`;
   const img = new Image();
   img.onload = () => { const cv = document.createElement("canvas"); cv.width = w * S; cv.height = hh * S; cv.getContext("2d").drawImage(img, 0, 0);
-    cv.toBlob(b => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `maligaya-summary-${current}.png`; a.click(); URL.revokeObjectURL(a.href); }); };
+    cv.toBlob(b => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `Maligaya Sales Report ${MONFULL[keyParts(current).mo]} ${keyParts(current).y}.png`; a.click(); URL.revokeObjectURL(a.href); }); };
   img.onerror = () => alert("Could not make the image.");
   img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 };
