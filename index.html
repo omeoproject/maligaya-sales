@@ -848,10 +848,12 @@ function renderReport() {
   }
 
   { const pd = src => sum((m.payments || []).filter(x => x.src === src && (x.owner || "").trim().toLowerCase() === "romeo bernardino iv").map(x => x.amount)), pg = pd("GCash"), pb = pd("Bank");
+    const ab = sum((m.abonos || []).filter(a => (a.name || "").trim().toLowerCase() === "romeo bernardino iv").map(a => a.amount));
     h += `<h2>GCash + Bank Remaining</h2><table><tr><th></th><th class="n">GCash</th><th class="n">Bank</th><th class="n">GCash + Bank</th></tr>` +
       `<tr><td>Sales received</td><td class="n">${fmt(T.gcash)}</td><td class="n">${fmt(T.bank)}</td><td class="n">${fmt(T.gcash + T.bank)}</td></tr>` +
       `<tr><td>Less: Payments (salary, bills, others) paid by Romeo Bernardino IV</td><td class="n">${fmt(pg)}</td><td class="n">${fmt(pb)}</td><td class="n">${fmt(pg + pb)}</td></tr>` +
-      `<tr class="tot"><td>Remaining</td><td class="n">${nc(T.gcash - pg)}</td><td class="n">${nc(T.bank - pb)}</td><td class="n">${nc(T.gcash + T.bank - pg - pb)}</td></tr></table>`;
+      `<tr><td>Add: Owner Contributions (abono) from Romeo Bernardino IV</td><td></td><td></td><td class="n">${fmt(ab)}</td></tr>` +
+      `<tr class="tot"><td>Remaining</td><td class="n">${nc(T.gcash - pg)}</td><td class="n">${nc(T.bank - pb)}</td><td class="n">${nc(T.gcash + T.bank - pg - pb + ab)}</td></tr></table>`;
     const P = m.payments || [], ty = [...new Set(P.map(x => x.type || "Salary"))];
     const part = (t, noCash) => { const L = P.filter(x => (x.type || "Salary") === t && !(noCash && x.src === "Cash")), by = ["Cash", "GCash", "Bank"].map(s => [s, sum(L.filter(x => x.src === s).map(x => x.amount))]).filter(q => q[1]);
       return `${esc(t)} ${fmt(sum(L.map(x => x.amount)))} (${by.map(q => `${q[0]} ${fmt(q[1])}`).join(", ")})`; };
