@@ -776,6 +776,7 @@ function renderReport() {
   const m = state.months[current], c = compute(current), p = keyParts(current), T = c.tot;
   const today = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
   const hasPay = c.emp.length > 0;
+  const wkNet = sum(c.weeks.map((w, i) => { const x = wkOf(m, i); return x.cash + x.gcash + x.bank - x.oth - x.sal; })); // same as the Month row of Weekly Sales Record
   let h = `<img class="rlogo" src="${LOGO}" alt="Noah's Bark Pet Grooming"><h1>Maligaya Sales Report: ${MONFULL[p.mo]} ${p.y}</h1>
   <div class="sub">Report date: ${today} &nbsp;|&nbsp; Amounts in PHP</div>
 
@@ -789,16 +790,16 @@ function renderReport() {
   <tr><td>Total sales</td><td class="n">${fmt(T.sales)}</td></tr>
   <tr><td>Less: Expenses</td><td class="n">${fmt(T.exp)}</td></tr>
   <tr><td>Less: Salaries</td><td class="n">${fmt(T.sal)}</td></tr>
-  <tr class="tot"><td>Net after expenses and salaries</td><td class="n">${nc(T.net)}</td></tr>
+  <tr class="tot"><td>Net after expenses and salaries</td><td class="n">${nc(wkNet)}</td></tr>
   <tr><td>Owner contributions (abono)${c.own.length ? ": " + c.own.map(n => `${esc(n)} ${fmt(c.abN[n])}`).join(" + ") : ""}</td><td class="n">${fmt(T.abono)}</td></tr>
-  <tr class="tot"><td>Net after owner contributions (abono)</td><td class="n">${nc(T.net + T.abono)}</td></tr></table>`;
+  <tr class="tot"><td>Net after owner contributions (abono)</td><td class="n">${nc(wkNet + T.abono)}</td></tr></table>`;
   if (T.net < 0 && T.abono > 0) h += `<div class="note">The net is negative because salaries and expenses were more than sales. ${T.net + T.abono >= 0 ? "The owner contributions (abono) covered the gap." : "The owner contributions (abono) covered part of the gap."}</div>`;
   else if (T.net < 0) h += `<div class="note">The net is negative because salaries and expenses were more than sales.</div>`;
 
   h += `<h2>Weekly Sales Record</h2><table><tr><th>Week</th><th class="n">Cash</th><th class="n">GCash</th><th class="n">Bank</th><th class="n">Expenses</th><th class="n">Salary</th><th class="n">Total Expenses</th><th class="n">Total sales</th><th class="n">Owner contrib. (abono)</th><th class="n">Net before abono</th><th class="n">Cash on hand</th><th class="n">Remaining to transfer</th></tr>` +
     c.weeks.map((w, i) => { const x = wkOf(m, i), s = x.cash + x.gcash + x.bank; return `<tr><td>${esc(w.label)}</td><td class="n">${fmt(x.cash)}</td><td class="n">${fmt(x.gcash)}</td><td class="n">${fmt(x.bank)}</td><td class="n">${fmt(x.oth)}</td><td class="n">${fmt(x.sal)}</td><td class="n">${fmt(x.oth + x.sal)}</td><td class="n">${fmt(s)}</td><td class="n">${fmt(w.abono)}</td><td class="n">${nc(s - x.oth - x.sal)}</td><td class="n">${nc(x.coh)}</td><td class="n">${nc(x.sal - x.coh)}</td></tr>`; }).join("") +
     (() => { const X = c.weeks.map((w, i) => wkOf(m, i)), t = k => sum(X.map(x => x[k])), s = t("cash") + t("gcash") + t("bank");
-      return `<tr class="tot"><td>Month</td><td class="n">${fmt(t("cash"))}</td><td class="n">${fmt(t("gcash"))}</td><td class="n">${fmt(t("bank"))}</td><td class="n">${fmt(t("oth"))}</td><td class="n">${fmt(t("sal"))}</td><td class="n">${fmt(t("oth") + t("sal"))}</td><td class="n">${fmt(s)}</td><td class="n">${fmt(T.abono)}</td><td class="n">${nc(T.net)}</td><td class="n">${nc(t("coh"))}</td><td class="n">${nc(t("sal") - t("coh"))}</td></tr></table>`; })();
+      return `<tr class="tot"><td>Month</td><td class="n">${fmt(t("cash"))}</td><td class="n">${fmt(t("gcash"))}</td><td class="n">${fmt(t("bank"))}</td><td class="n">${fmt(t("oth"))}</td><td class="n">${fmt(t("sal"))}</td><td class="n">${fmt(t("oth") + t("sal"))}</td><td class="n">${fmt(s)}</td><td class="n">${fmt(T.abono)}</td><td class="n">${nc(s - t("oth") - t("sal"))}</td><td class="n">${nc(t("coh"))}</td><td class="n">${nc(t("sal") - t("coh"))}</td></tr></table>`; })();
   h += `<h2>Weekly Summary (from Daily Logs)</h2><table><tr><th>Week</th><th class="n">Cash</th><th class="n">GCash</th><th class="n">Bank</th><th class="n">Expenses</th><th class="n">Salary</th><th class="n">Total Expenses</th><th class="n">Total sales</th><th class="n">Owner contrib. (abono)</th><th class="n">Net before abono</th><th class="n" style="visibility:hidden">Cash on hand</th><th class="n" style="visibility:hidden">Remaining to transfer</th></tr>`;
   c.weeks.forEach(w => {
     const s = w.cash + w.gcash + w.bank;
