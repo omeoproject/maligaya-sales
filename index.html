@@ -805,6 +805,8 @@ function renderReport() {
   <tr class="tot"><td>Net after expenses and salaries</td><td class="n">${nc(wkNet)}</td></tr>
   <tr><td>Owner contributions (abono)${c.own.length ? ": " + c.own.map(n => `${esc(n)} ${fmt(c.abN[n])}`).join(" + ") : ""}</td><td class="n">${fmt(T.abono)}</td></tr>
   <tr class="tot"><td>Net after owner contributions (abono)</td><td class="n">${nc(wkNet + T.abono)}</td></tr></table>`;
+  h += `<table><tr><th>Co-owner share of net after expenses and salaries</th><th class="n">Share</th><th class="n">Amount</th></tr>` +
+    [["Christian Ornopia", 60], ["Romeo Bernardino IV", 40]].map(([n, pc]) => `<tr><td>${n}</td><td class="n">${pc}%</td><td class="n">${nc(wkNet * pc / 100)}</td></tr>`).join("") + `</table>`;
   if (T.net < 0 && T.abono > 0) h += `<div class="note">The net is negative because salaries and expenses were more than sales. ${T.net + T.abono >= 0 ? "The owner contributions (abono) covered the gap." : "The owner contributions (abono) covered part of the gap."}</div>`;
   else if (T.net < 0) h += `<div class="note">The net is negative because salaries and expenses were more than sales.</div>`;
 
