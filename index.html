@@ -694,19 +694,21 @@ function renderWeekSales(m, c) {
 
 // Owner contributions are rows in m.abonos: [{id, name, amount, type, date, note}], counted in the weekly abono by date.
 const AB_TYPES = ["Salary", "Bills", "Others"];
+const abSrcSel = (attr, v) => `<select ${attr}>${v ? "" : '<option value="" selected>-</option>'}${["Cash", "GCash", "Bank"].map(t => `<option${t === v ? " selected" : ""}>${t}</option>`).join("")}</select>`;
 const abTypeSel = (attr, v) => `<select ${attr}>${AB_TYPES.map(t => `<option${t === v ? " selected" : ""}>${t}</option>`).join("")}</select>`;
 function renderAbonos(m) {
   const mp = `min="${current}-01" max="${current}-${String(daysIn(current)).padStart(2, "0")}"`;
-  document.getElementById("abForm").innerHTML = `<input id="abName" type="text" list="cxNames" placeholder="Owner name" maxlength="60"> <input id="abAmt" type="number" step="any" min="0" placeholder="Amount"> ${abTypeSel('id="abType"', "Salary")} <input id="abDate" type="date" value="${current}-01" ${mp}> <input id="abNote" type="text" placeholder="Note (optional)" maxlength="200"> <button id="abAdd">Add contribution</button>`;
+  document.getElementById("abForm").innerHTML = `<input id="abName" type="text" list="cxNames" placeholder="Owner name" maxlength="60"> <input id="abAmt" type="number" step="any" min="0" placeholder="Amount"> ${abTypeSel('id="abType"', "Salary")} ${abSrcSel('id="abSrc"', "Cash")} <input id="abDate" type="date" value="${current}-01" ${mp}> <input id="abNote" type="text" placeholder="Note (optional)" maxlength="200"> <button id="abAdd">Add contribution</button>`;
   const rows = m.abonos || [], f = i => (recFiles && recFiles["abo-" + rows[i].id]) || [];
-  document.getElementById("abTable").innerHTML = rows.length ? "<table style='width:auto'><tr><th>Date</th><th>Name</th><th>Amount</th><th>Type</th><th>Note</th><th>Files</th><th></th></tr>" +
+  document.getElementById("abTable").innerHTML = rows.length ? "<table style='width:auto'><tr><th>Date</th><th>Name</th><th>Amount</th><th>Type</th><th>Paid to</th><th>Note</th><th>Files</th><th></th></tr>" +
     rows.map((a, i) => `<tr><td><input type="date" data-ab="${i}" data-f="date" value="${esc(a.date)}" ${mp} style="width:140px"></td>` +
       `<td><input type="text" data-ab="${i}" data-f="name" value="${esc(a.name)}" maxlength="60" style="width:200px"></td>` +
       `<td><input type="number" step="any" min="0" data-ab="${i}" data-f="amount" value="${a.amount}" style="width:110px"></td>` +
       `<td>${abTypeSel(`data-ab="${i}" data-f="type"`, a.type)}</td>` +
+      `<td>${abSrcSel(`data-ab="${i}" data-f="src"`, a.src)}</td>` +
       `<td><input type="text" data-ab="${i}" data-f="note" value="${esc(a.note || "")}" maxlength="200" style="width:240px"></td>` +
       `<td><div class="files">${f(i).length ? `<button type="button" data-rfshow="abo-${a.id}">Show files (${f(i).length})</button>` : ""}<button type="button" data-rfadd="abo-${a.id}">Add files</button></div></td>` +
-      `<td><button class="danger" data-abdel="${i}">x</button></td></tr>`).join("") + `<tr class="tot"><td colspan="2">TOTAL</td><td style="padding-left:12px">${fmt(sum(rows.map(a => a.amount)))}</td><td colspan="4"></td></tr></table>` : "<p class='muted'>No owner contributions added yet.</p>";
+      `<td><button class="danger" data-abdel="${i}">x</button></td></tr>`).join("") + `<tr class="tot"><td colspan="2">TOTAL</td><td style="padding-left:12px">${fmt(sum(rows.map(a => a.amount)))}</td><td colspan="5"></td></tr></table>` : "<p class='muted'>No owner contributions added yet.</p>";
 }
 
 // Payments are a log in m.payments: [{id, type (Salary/Bills/Others; missing = Salary), amount, src, date, note}]. They never feed compute().
@@ -833,8 +835,8 @@ function renderReport() {
     c.weeks.forEach((w, i) => {
       h += `<tr><td>${esc(w.label)}</td>${c.own.map(n => `<td class="n">${fmt(c.abW[i][n] || 0)}</td>`).join("")}<td class="n">${fmt(w.abono)}</td></tr>`; });
     h += `<tr class="tot"><td>Month</td>${c.own.map(n => `<td class="n">${fmt(c.abN[n])}</td>`).join("")}<td class="n">${fmt(T.abono)}</td></tr></table>`;
-    if ((m.abonos || []).length) h += `<table><tr><th>Date</th><th>Name</th><th>Type</th><th class="n">Amount</th><th>Note</th></tr>` +
-      [...m.abonos].sort((a, b) => a.date < b.date ? -1 : 1).map(a => `<tr><td>${esc(a.date)}</td><td>${esc(a.name)}</td><td>${esc(a.type)}</td><td class="n">${fmt(a.amount)}</td><td>${esc(a.note || "")}</td></tr>`).join("") + `</table>`;
+    if ((m.abonos || []).length) h += `<table><tr><th>Date</th><th>Name</th><th>Type</th><th>Paid to</th><th class="n">Amount</th><th>Note</th></tr>` +
+      [...m.abonos].sort((a, b) => a.date < b.date ? -1 : 1).map(a => `<tr><td>${esc(a.date)}</td><td>${esc(a.name)}</td><td>${esc(a.type)}</td><td>${esc(a.src || "")}</td><td class="n">${fmt(a.amount)}</td><td>${esc(a.note || "")}</td></tr>`).join("") + `</table>`;
   }
   if (hasPay) {
     h += `<h2>Salary Breakdown</h2><table><tr><th>Week</th>${c.emp.map(n => `<th class="n">${esc(n)}</th>`).join("")}<th class="n">Total</th></tr>`;
@@ -848,12 +850,12 @@ function renderReport() {
   }
 
   { const pd = src => sum((m.payments || []).filter(x => x.src === src && (x.owner || "").trim().toLowerCase() === "romeo bernardino iv").map(x => x.amount)), pg = pd("GCash"), pb = pd("Bank");
-    const ab = sum((m.abonos || []).filter(a => (a.name || "").trim().toLowerCase() === "romeo bernardino iv").map(a => a.amount));
+    const ad = src => sum((m.abonos || []).filter(a => a.src === src && (a.name || "").trim().toLowerCase() === "romeo bernardino iv").map(a => a.amount)), ag = ad("GCash"), ab_ = ad("Bank"), ab = ag + ab_;
     h += `<h2>GCash + Bank Remaining</h2><table><tr><th></th><th class="n">GCash</th><th class="n">Bank</th><th class="n">GCash + Bank</th></tr>` +
       `<tr><td>Sales received</td><td class="n">${fmt(T.gcash)}</td><td class="n">${fmt(T.bank)}</td><td class="n">${fmt(T.gcash + T.bank)}</td></tr>` +
       `<tr><td>Less: Payments (salary, bills, others) paid by Romeo Bernardino IV</td><td class="n">${fmt(pg)}</td><td class="n">${fmt(pb)}</td><td class="n">${fmt(pg + pb)}</td></tr>` +
-      `<tr><td>Add: Owner Contributions (abono) from Romeo Bernardino IV</td><td></td><td></td><td class="n">${fmt(ab)}</td></tr>` +
-      `<tr class="tot"><td>Remaining</td><td class="n">${nc(T.gcash - pg)}</td><td class="n">${nc(T.bank - pb)}</td><td class="n">${nc(T.gcash + T.bank - pg - pb + ab)}</td></tr></table>`;
+      `<tr><td>Add: Owner Contributions (abono) from Romeo Bernardino IV paid to GCash / Bank</td><td class="n">${fmt(ag)}</td><td class="n">${fmt(ab_)}</td><td class="n">${fmt(ab)}</td></tr>` +
+      `<tr class="tot"><td>Remaining</td><td class="n">${nc(T.gcash - pg + ag)}</td><td class="n">${nc(T.bank - pb + ab_)}</td><td class="n">${nc(T.gcash + T.bank - pg - pb + ab)}</td></tr></table>`;
     const P = m.payments || [], ty = [...new Set(P.map(x => x.type || "Salary"))];
     const part = (t, noCash) => { const L = P.filter(x => (x.type || "Salary") === t && !(noCash && x.src === "Cash")), by = ["Cash", "GCash", "Bank"].map(s => [s, sum(L.filter(x => x.src === s).map(x => x.amount))]).filter(q => q[1]);
       return `${esc(t)} ${fmt(sum(L.map(x => x.amount)))} (${by.map(q => `${q[0]} ${fmt(q[1])}`).join(", ")})`; };
@@ -1332,7 +1334,7 @@ document.getElementById("abForm").addEventListener("click", e => {
   if (e.target.id !== "abAdd") return;
   const v = id => document.getElementById(id).value, name = v("abName").trim(), amount = parseFloat(v("abAmt")), date = v("abDate");
   if (!name || !(amount > 0) || date.slice(0, 7) !== current) { alert("Please enter the owner name, an amount above zero, and a date inside this month."); return; }
-  const m = state.months[current]; (m.abonos = m.abonos || []).push({ id: crypto.randomUUID().replace(/-/g, "").slice(0, 12), name, amount, type: v("abType"), date, note: v("abNote").trim() });
+  const m = state.months[current]; (m.abonos = m.abonos || []).push({ id: crypto.randomUUID().replace(/-/g, "").slice(0, 12), name, amount, type: v("abType"), src: v("abSrc"), date, note: v("abNote").trim() });
   save(); renderRecords();
 });
 document.getElementById("abTable").addEventListener("change", e => {
