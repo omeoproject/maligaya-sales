@@ -995,18 +995,19 @@ document.getElementById("btnSumTpl").onclick = () => {
   const table = tb => {
     const r0 = [...tb.rows[0].cells], ths = [...tb.querySelectorAll("th")].map(t => t.textContent);
     if (ths.includes("Type") || ths.includes("Date sent")) return; // lists of entries, not part of a blank form
+    const ed = ths[0] === "" || (ths[0] || "").startsWith("Co-owner share"); // these tables' row labels name a person, so they are filled-in editable boxes
     const hid = r0.map(c => c.style.visibility === "hidden"), cols = hid.filter(h => !h).length;
     const first = cols > 6 ? 110 : 200, ow = cols > 6 ? (W - 2 * M - first) / (cols - 1) : 90;
     [...tb.rows].forEach(r => {
       const cs = [...r.cells].filter((_, i) => !hid[i]), head = cs[0].tagName === "TH", bold = head || r.className === "tot";
-      const lines = cs.map((c, i) => head || i === 0 ? wrap(c.textContent.replace(/(\(abono\)): .*/, "$1"), i ? ow : first, 8) : []);
-      const h = head ? 9 * Math.max(...lines.map(l => l.length)) + 6 : 9 * Math.max(...lines.map(l => l.length)) + 7;
+      const lines = cs.map((c, i) => head || i === 0 && !ed && !/^[A-Z][a-z]{2} \d/.test(c.textContent) ? wrap(c.textContent.replace(/(\(abono\)): .*/, "$1"), i ? ow : first, 8) : []); // week and day dates stay empty, to be typed
+      const h = 9 * Math.max(...lines.map(l => l.length), ed && !head ? wrap(cs[0].textContent, first, 8).length : 0) + (head ? 6 : 7);
       room(h);
       cs.forEach((c, i) => {
         const x = M + (i ? first + (i - 1) * ow : 0), w = i ? ow : first;
         box(x, y - h, w, h, head ? "0.91 0.93 0.95 rg" : r.className === "tot" ? "0.94 0.94 0.94 rg" : "");
         if (lines[i].length) lines[i].forEach((l, k) => txt(l, x + 3, y - 9 - 9 * k, 8, bold));
-        else pg.w.push({ n: ++n, r: [x + 1, y - h + 1, x + w - 1, y - 1].map(v => v.toFixed(1)) });
+        else pg.w.push({ n: ++n, l: !i, v: !i && ed ? c.textContent : "", r: [x + 1, y - h + 1, x + w - 1, y - 1].map(v => v.toFixed(1)) });
       });
       y -= h;
     });
@@ -1014,7 +1015,10 @@ document.getElementById("btnSumTpl").onclick = () => {
   };
   newPage();
   document.querySelectorAll("#report h1, #report h2, #report table, #report .sign").forEach(e => {
-    if (e.tagName === "H1") { txt(e.textContent, M, y - 14, 16, 1); y -= 26; }
+    if (e.tagName === "H1") { // month and report date are typed in, so the form can be reused every month
+      const field = (x, w, h) => pg.w.push({ n: ++n, l: 1, r: [x, y - h + 2, x + w, y + 2].map(v => v.toFixed(1)) });
+      txt("Maligaya Sales Report:", M, y - 14, 16, 1); field(M + 232, 200, 20); y -= 28;
+      txt("Report date:", M, y - 9, 9); field(M + 62, 120, 13); y -= 18; }
     else if (e.tagName === "H2") { room(60); y -= 8; txt(e.textContent, M, y - 11, 11, 1); pg.c.push(`${M} ${y - 14} m ${W - M} ${y - 14} l S`); y -= 20; }
     else if (e.tagName === "TABLE") table(e);
     else { room(60); y -= 36; [M, M + 400].forEach((x, i) => { pg.c.push(`${x} ${y} m ${x + 250} ${y} l S`); txt(["Prepared by", "Checked by"][i], x, y - 11, 9); }); }
@@ -1023,7 +1027,7 @@ document.getElementById("btnSumTpl").onclick = () => {
   add(""); add(""); add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"); add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
   pages.forEach(p => {
     const pid = add(""), s = p.c.join("\n"), cid = add(`<< /Length ${s.length} >>\nstream\n${s}\nendstream`);
-    const ws = p.w.map(f => add(`<< /Type /Annot /Subtype /Widget /FT /Tx /T (f${f.n}) /Rect [${f.r.join(" ")}] /F 4 /Q 2 /DA (/F1 8 Tf 0 g) /P ${pid} 0 R >>`));
+    const ws = p.w.map(f => add(`<< /Type /Annot /Subtype /Widget /FT /Tx /T (f${f.n}) /Rect [${f.r.join(" ")}] /F 4 ${f.v ? `/V ${q(f.v)} /Ff 4096 ` : ""}/Q ${f.l ? 0 : 2} /DA (/F1 8 Tf 0 g) /P ${pid} 0 R >>`));
     objs[pid - 1] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${cid} 0 R /Annots [${ws.map(i => i + " 0 R").join(" ")}] >>`;
     kids.push(pid + " 0 R"); fields.push(...ws.map(i => i + " 0 R"));
   });
