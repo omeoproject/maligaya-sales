@@ -294,6 +294,7 @@
 <section id="vReport" class="hidden">
   <p class="no-print"><button class="primary big" id="btnPrint">Print / Save as PDF</button>
   <button class="big" id="btnSumImg">Download summary (image)</button>
+  <button class="big" id="btnSumTpl">Download as template (fillable PDF, no values)</button>
   <span class="muted">In the print window choose "Save as PDF" as the printer to make a PDF.</span></p>
   <div id="report" class="report"></div>
 </section>
@@ -979,6 +980,61 @@ document.getElementById("btnSumImg").onclick = () => { // Monthly Summary box ->
     cv.toBlob(b => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `Maligaya Sales Report ${MONFULL[keyParts(current).mo]} ${keyParts(current).y}.png`; a.click(); URL.revokeObjectURL(a.href); }); };
   img.onerror = () => alert("Could not make the image.");
   img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+};
+// Blank, fillable PDF of the whole report layout (A4 landscape). Built by hand from the report on screen; nothing leaves the page.
+// shortcut: no logo, long tables continue on the next page without repeating the header; upgrade if the owner asks.
+document.getElementById("btnSumTpl").onclick = () => {
+  const W = 842, H = 595, M = 30, pages = []; let pg, y, n = 0;
+  const q = s => "(" + String(s).replace(/[^\x20-\x7e]/g, "?").replace(/([()\\])/g, "\\$1") + ")";
+  const newPage = () => { pg = { c: [], w: [] }; pages.push(pg); y = H - M; };
+  const txt = (s, x, yy, sz, b) => pg.c.push(`BT /F${b ? 2 : 1} ${sz} Tf ${x} ${yy} Td ${q(s)} Tj ET`);
+  const box = (x, yy, w, h, fill) => pg.c.push(`${fill ? fill + " " : ""}${x} ${yy} ${w} ${h} re ${fill ? "B 0 g" : "S"}`);
+  const wrap = (s, w, sz) => { const max = Math.max(1, Math.floor((w - 6) / (sz * 0.55))); const L = []; let l = "";
+    s.split(" ").forEach(t => { if (l && (l + " " + t).length > max) { L.push(l); l = t; } else l = l ? l + " " + t : t; }); L.push(l); return L; };
+  const room = h => { if (y - h < M) newPage(); };
+  const table = tb => {
+    const r0 = [...tb.rows[0].cells], ths = [...tb.querySelectorAll("th")].map(t => t.textContent);
+    if (ths.includes("Type") || ths.includes("Date sent")) return; // lists of entries, not part of a blank form
+    const hid = r0.map(c => c.style.visibility === "hidden"), cols = hid.filter(h => !h).length;
+    const first = cols > 6 ? 110 : 200, ow = cols > 6 ? (W - 2 * M - first) / (cols - 1) : 90;
+    [...tb.rows].forEach(r => {
+      const cs = [...r.cells].filter((_, i) => !hid[i]), head = cs[0].tagName === "TH", bold = head || r.className === "tot";
+      const lines = cs.map((c, i) => head || i === 0 ? wrap(c.textContent.replace(/(\(abono\)): .*/, "$1"), i ? ow : first, 8) : []);
+      const h = head ? 9 * Math.max(...lines.map(l => l.length)) + 6 : 9 * Math.max(...lines.map(l => l.length)) + 7;
+      room(h);
+      cs.forEach((c, i) => {
+        const x = M + (i ? first + (i - 1) * ow : 0), w = i ? ow : first;
+        box(x, y - h, w, h, head ? "0.91 0.93 0.95 rg" : r.className === "tot" ? "0.94 0.94 0.94 rg" : "");
+        if (lines[i].length) lines[i].forEach((l, k) => txt(l, x + 3, y - 9 - 9 * k, 8, bold));
+        else pg.w.push({ n: ++n, r: [x + 1, y - h + 1, x + w - 1, y - 1].map(v => v.toFixed(1)) });
+      });
+      y -= h;
+    });
+    y -= 8;
+  };
+  newPage();
+  document.querySelectorAll("#report h1, #report h2, #report table, #report .sign").forEach(e => {
+    if (e.tagName === "H1") { txt(e.textContent, M, y - 14, 16, 1); y -= 26; }
+    else if (e.tagName === "H2") { room(60); y -= 8; txt(e.textContent, M, y - 11, 11, 1); pg.c.push(`${M} ${y - 14} m ${W - M} ${y - 14} l S`); y -= 20; }
+    else if (e.tagName === "TABLE") table(e);
+    else { room(60); y -= 36; [M, M + 400].forEach((x, i) => { pg.c.push(`${x} ${y} m ${x + 250} ${y} l S`); txt(["Prepared by", "Checked by"][i], x, y - 11, 9); }); }
+  });
+  const objs = [], add = s => objs.push(s), fields = [], kids = [];
+  add(""); add(""); add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"); add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+  pages.forEach(p => {
+    const pid = add(""), s = p.c.join("\n"), cid = add(`<< /Length ${s.length} >>\nstream\n${s}\nendstream`);
+    const ws = p.w.map(f => add(`<< /Type /Annot /Subtype /Widget /FT /Tx /T (f${f.n}) /Rect [${f.r.join(" ")}] /F 4 /Q 2 /DA (/F1 8 Tf 0 g) /P ${pid} 0 R >>`));
+    objs[pid - 1] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${cid} 0 R /Annots [${ws.map(i => i + " 0 R").join(" ")}] >>`;
+    kids.push(pid + " 0 R"); fields.push(...ws.map(i => i + " 0 R"));
+  });
+  objs[0] = `<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [${fields.join(" ")}] /DA (/F1 8 Tf 0 g) /DR << /Font << /F1 3 0 R >> >> /NeedAppearances true >> >>`;
+  objs[1] = `<< /Type /Pages /Kids [${kids.join(" ")}] /Count ${kids.length} >>`;
+  let out = "%PDF-1.4\n"; const off = [];
+  objs.forEach((o, i) => { off.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xr = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + off.map(o => String(o).padStart(10, "0") + " 00000 n \n").join("") + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
+  const a = document.createElement("a"), p = keyParts(current);
+  a.href = URL.createObjectURL(new Blob([out], { type: "application/pdf" })); a.download = `Maligaya Sales Report ${MONFULL[p.mo]} ${p.y} Template.pdf`; a.click(); URL.revokeObjectURL(a.href);
 };
 document.getElementById("monthSel").onchange = e => {
   justAdded = [];
