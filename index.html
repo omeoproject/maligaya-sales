@@ -393,7 +393,7 @@ function expenseTotal(text) {
 const CATS = [["commission", "Commission"], ["bills", "Bills"], ["rent", "Rent"], ["others", "Others"], ["salary", "Salary"]];
 // Types the owner added on the Employees page go before Salary; their key is their name.
 const BASE_KEYS = ["commission", "bills", "rent", "others", "other expenses", "salary"];
-function setTypes() { CATS.splice(4, CATS.length - 5, ...(state.expenseTypes || []).map(n => [n, n])); }
+function setTypes() { CATS.splice(4, CATS.length - 5, ...(state.expenseTypes || []).map(n => [n, n])); renderCopyFields(); }
 const KEYWORDS = [["salary", "salary"], ["comi", "commission"], ["commi", "commission"], ["bill", "bills"], ["rent", "rent"]];
 function splitExpenses(text) { // each amount goes to the category named within 12 characters after it, else Others
   const c = { commission: 0, bills: 0, rent: 0, others: 0, salary: 0 }; let m; const re = /\d[\d,]*\.?\d*/g;
@@ -1503,9 +1503,14 @@ document.getElementById("dailyTable").addEventListener("click", async e => {
 });
 document.getElementById("btnEditAll").addEventListener("click", () => { editAll = !editAll; editDays.clear(); renderRecords(); });
 // Copy chosen columns for a date range: a header line, one "Mon D<tab>amounts" line per saved day, then a Total line (pastes into Excel or a chat)
-const CP_F = [["cash", "Cash", r => r.cash], ["gcash", "GCash", r => r.gcash], ["bank", "Bank", r => r.bank], ["total", "Total sales", r => r.cash + r.gcash + r.bank],
-  ...CATS.map(([k, t]) => [k, t, r => catsOf(r)[k]]), ["exp", "Expenses", r => r.exp]];
-$("cpF").innerHTML = CP_F.map(([k, t], i) => `<label style="margin-right:12px;white-space:nowrap"><input type="checkbox" value="${k}"${i ? "" : " checked"}> ${t}</label>`).join("");
+let CP_F = [];
+function renderCopyFields() { // rebuilt when the expense types change; ticked boxes stay ticked
+  const on = new Set([...$("cpF").querySelectorAll("input:checked")].map(x => x.value));
+  CP_F = [["cash", "Cash", r => r.cash], ["gcash", "GCash", r => r.gcash], ["bank", "Bank", r => r.bank], ["total", "Total sales", r => r.cash + r.gcash + r.bank],
+    ...CATS.map(([k, t]) => ["c:" + k, t, r => catsOf(r)[k]]), ["exp", "Expenses", r => r.exp]]; // "c:" keeps an own type named like a column apart
+  $("cpF").innerHTML = CP_F.map(([k, t], i) => `<label style="margin-right:12px;white-space:nowrap"><input type="checkbox" value="${esc(k)}"${(on.size ? on.has(k) : !i) ? " checked" : ""}> ${esc(t)}</label>`).join("");
+}
+renderCopyFields();
 function copyLines(fs, a, b) {
   const cols = CP_F.filter(x => fs.includes(x[0])), tot = cols.map(() => 0), out = [];
   for (let t = new Date(a + "T00:00"); t <= new Date(b + "T00:00"); t.setDate(t.getDate() + 1)) {
