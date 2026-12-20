@@ -628,8 +628,9 @@ function renderWeeks() {
     return `<input type="date" min="${day(lo)}" max="${day(hi)}" value="${day(v)}" data-wk="${i}" data-f="${f}">`;
   };
   // week files are keyed by week number ("wk-2026-11-2"), so they follow the position, not the dates
-  const wf = i => { const k = `wk-${current}-${i + 1}`, n = (recFiles && recFiles[k] || []).length; return `<span class="files">${n ? `<button type="button" data-rfshow="${k}">Show files (${n})</button>` : ""}<button type="button" data-rfadd="${k}">Add files</button></span>`; };
-  el.innerHTML = effRanges(current).map((r, i) => `<div class="wk"><b>Week ${i + 1}</b> <span>from ${pick(r.a, i, "a")}</span> <span>to ${pick(r.b, i, "b")}</span> ${wf(i)} <button class="danger" data-wkdel="${i}">Remove</button></div>`).join("") +
+  const wf = i => { const k = `wk-${current}-${i + 1}`, n = (recFiles && recFiles[k] || []).length; return `<span class="files"><button type="button" data-rfadd="${k}">Add files</button>${n ? `<button type="button" data-rfshow="${k}">Show files (${n})</button>` : ""}</span>`; };
+  // Add files first and Remove pinned right, so every week's buttons line up whether or not it has files
+  el.innerHTML = effRanges(current).map((r, i) => `<div class="wk"><b>Week ${i + 1}</b> <span>from ${pick(r.a, i, "a")}</span> <span>to ${pick(r.b, i, "b")}</span> ${wf(i)} <button class="danger" data-wkdel="${i}" style="margin-left:auto">Remove</button></div>`).join("") +
     weekIssues(current).map(w => `<div class="msg warn">${esc(w)}</div>`).join("");
 }
 function editWeeks(fn) { // saves the weeks in use as this month's own list, then changes it
