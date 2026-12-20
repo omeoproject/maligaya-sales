@@ -198,11 +198,21 @@
     <b>Add one day</b>
     <p class="muted">Pick a date. If that day is already saved, its numbers appear so you can correct them. You can also change any day later in Records.</p>
     <label>Date<br><input type="date" id="fDate"></label>
-    <b style="display:block;margin-top:8px">Income <span class="muted">(money received today)</span></b>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px;max-width:560px;margin-top:8px">
+    <label>No. groom<br><input type="number" id="fNGroom" min="0" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
+    <label>No. boarding<br><input type="number" id="fNBoard" min="0" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
+    </div>
+    <b style="display:block;margin-top:8px">Grooming <span class="muted">(money received today)</span></b>
     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px;max-width:560px">
-    <label>Cash<br><input type="number" id="fCash" min="0" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
-    <label>GCash<br><input type="number" id="fGcash" min="0" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
-    <label>Bank<br><input type="number" id="fBank" min="0" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
+    <label>Cash<br><input type="number" id="gCash" min="0" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
+    <label>GCash<br><input type="number" id="gGcash" min="0" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
+    <label>Bank<br><input type="number" id="gBank" min="0" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
+    </div>
+    <b style="display:block;margin-top:8px">Boarding <span class="muted">(money received today)</span></b>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px;max-width:560px">
+    <label>Cash<br><input type="number" id="bCash" min="0" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
+    <label>GCash<br><input type="number" id="bGcash" min="0" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
+    <label>Bank<br><input type="number" id="bBank" min="0" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
     </div>
     <b style="display:block;margin-top:8px">Expenses <span class="muted">(type one or more amounts in each box, e.g. 75 + 235)</span></b>
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;max-width:560px">
@@ -225,10 +235,10 @@
   </div>
   <div class="card">
     <b>Or paste your sales notes</b>
-    <p class="muted">Same format as your usual notes (Date / Cash / Gcash / Bank / Expenses, the weekly sales line, Salary and Abono). Pasting the same day again replaces it, so you can paste the whole month again at any time.</p>
+    <p class="muted">Paste one day of notes (Date, No. groom, Grooming and Boarding Cash / Gcash / Bank, Expenses) and press Add to fields. The numbers go into the form above so you can check them, then press Save this day. Nothing is saved until you do.</p>
     <textarea id="notes" placeholder="Date: october 3,2026&#10;&#10;Cash: 1150&#10;Gcash: 0&#10;Bank: 0&#10;--------------------&#10;Total sales: 1150&#10;&#10;Expenses: 75 + 235 comi"></textarea>
     <p><label>Or upload your notes files (you can pick many .txt files)<br><input type="file" id="noteFiles" accept=".txt,text/plain" multiple></label></p>
-    <p><button class="primary big" id="btnAdd">Add to records</button> <button id="btnClear">Clear box</button></p>
+    <p><button class="primary big" id="btnAdd">Add to fields</button> <button id="btnClear">Clear box</button></p>
     <div id="pasteMsg"></div>
   </div>
 </div>
@@ -387,7 +397,7 @@ function expenseTotal(text) {
 
 // Expense categories. "salary" is tracked here but never counted in Expenses (same rule as before).
 const CATS = [["commission", "Commission"], ["bills", "Bills"], ["rent", "Rent"], ["others", "Others"], ["salary", "Salary"]];
-const KEYWORDS = [["salary", "salary"], ["comi", "commission"], ["bill", "bills"], ["rent", "rent"]];
+const KEYWORDS = [["salary", "salary"], ["comi", "commission"], ["commi", "commission"], ["bill", "bills"], ["rent", "rent"]];
 function splitExpenses(text) { // each amount goes to the category named within 12 characters after it, else Others
   const c = { commission: 0, bills: 0, rent: 0, others: 0, salary: 0 }; let m; const re = /\d[\d,]*\.?\d*/g;
   while ((m = re.exec(text))) {
@@ -407,21 +417,35 @@ function parseNotes(text) {
   const lines = text.split(/\r?\n/).map(l => l.trim());
   const days = [], skipped = []; let i = 0;
   while (i < lines.length) {
-    const m = lines[i].match(/^date:\s*([a-z]+)\s*(\d+)\s*,\s*(\d{4})/i);
+    const m = lines[i].match(/^date:\s*([a-z]+)\.?\s*(\d+)\s*,\s*(\d{4})/i);
     if (!m) { if (/^date:/i.test(lines[i])) skipped.push(lines[i]); i++; continue; }
     const rec = { y: +m[3], mo: monthIndex(m[1]), d: +m[2], cash: 0, gcash: 0, bank: 0, total: null, exp: 0, note: "" };
     const got = {};
-    let j = i + 1;
+    let j = i + 1, sec = null, inExp = false; const expLines = [];
+    // a label with nothing after it takes its number from the next line ("TOTAL SALES:" / "4050")
+    const val = (ln, n) => /\d/.test(ln.slice(n)) ? firstNum(ln.slice(n)) : firstNum(lines[j + 1] || "");
     while (j < lines.length && !/^date:/i.test(lines[j]) && lines[j] !== "---") {
       const ln = lines[j], low = ln.toLowerCase();
-      for (const f of ["cash", "gcash", "bank"]) if (low.startsWith(f + ":")) got[f] = /\d/.test(ln);
-      if (low.startsWith("cash:")) rec.cash = firstNum(ln.slice(5));
-      else if (low.startsWith("gcash:")) rec.gcash = firstNum(ln.slice(6));
-      else if (low.startsWith("bank:")) rec.bank = firstNum(ln.slice(5));
-      else if (low.startsWith("total sales:")) rec.total = firstNum(ln.slice(12));
-      else if (low.startsWith("expenses:")) { rec.note = ln.slice(9).trim(); rec.exp = expenseTotal(rec.note); }
+      if (inExp) { // new format: amounts on the lines under "(Expenses)" until its "Total:"
+        if (low.startsWith("total")) { rec.expTotal = firstNum(ln.slice(6)); inExp = false; }
+        else if (ln && !ln.startsWith("--")) expLines.push(ln);
+        j++; continue;
+      }
+      for (const f of ["cash", "gcash", "bank"]) if (low.startsWith(f + ":")) got[f] = got[f] || /\d/.test(ln);
+      const add = (n, i) => { if (sec) (rec[sec + "Pay"] = rec[sec + "Pay"] || [0, 0, 0])[i] += n; return n; };
+      if (low.startsWith("grooming:")) sec = "groom";
+      else if (low.startsWith("boarding:")) sec = "board";
+      else if (low.startsWith("no. groom:")) rec.groom = firstNum(ln.slice(10));
+      else if (low.startsWith("no. boarding:")) rec.board = firstNum(ln.slice(13));
+      else if (low.startsWith("cash:")) rec.cash += add(firstNum(ln.slice(5)), 0);
+      else if (low.startsWith("gcash:")) rec.gcash += add(firstNum(ln.slice(6)), 1);
+      else if (low.startsWith("bank:")) rec.bank += add(firstNum(ln.slice(5)), 2);
+      else if (low.startsWith("total sales:")) rec.total = val(ln, 12);
+      else if (low.startsWith("expenses:") && /\d/.test(ln)) { rec.note = ln.slice(9).trim(); rec.exp = expenseTotal(rec.note); }
+      else if (low === "(expenses)" || low === "expenses:") inExp = true;
       j++;
     }
+    if (expLines.length) { rec.note = expLines.join(" + ").replace(/\+\s*\+/g, "+"); rec.exp = expenseTotal(rec.note); }
     rec.miss = ["cash", "gcash", "bank"].filter(f => !got[f]);
     if (rec.mo >= 0) days.push(rec); else skipped.push(lines[i]);
     i = j;
@@ -483,12 +507,12 @@ function renderSide() {
   document.getElementById("firstHelp").classList.toggle("hidden", !!current);
   if (!current) { el.innerHTML = "<b>Records</b><p class='muted'>Nothing saved yet. Add a day on the left.</p>"; return; }
   const m = state.months[current], c = compute(current), p = keyParts(current);
-  let h = `<b>Records: ${MONFULL[p.mo]} ${p.y}</b> <span class="muted">(newest first; tap a row to correct it)</span><table><tr><th>Date</th><th class="n">Cash</th><th class="n">GCash</th><th class="n">Bank</th><th class="n">Total</th><th class="n">Expenses</th></tr>`;
+  let h = `<b>Records: ${MONFULL[p.mo]} ${p.y}</b> <span class="muted">(newest first; tap a row to correct it)</span><table><tr><th>Date</th><th class="n">Cash</th><th class="n">GCash</th><th class="n">Bank</th><th class="n">Total</th><th class="n">Expenses</th><th class="n">Groom</th><th class="n">Boarding</th></tr>`;
   c.dayNums.slice().reverse().forEach(d => {
     const r = m.days[d];
-    h += `<tr data-d="${d}" class="${justAdded.includes(current + "-" + d) ? "new" : ""}"><td>${MON[p.mo]} ${d}</td><td class="n">${fmt(r.cash)}</td><td class="n">${fmt(r.gcash)}</td><td class="n">${fmt(r.bank)}</td><td class="n">${fmt(r.cash + r.gcash + r.bank)}</td><td class="n">${fmt(r.exp)}</td></tr>`;
+    h += `<tr data-d="${d}" class="${justAdded.includes(current + "-" + d) ? "new" : ""}"><td>${MON[p.mo]} ${d}</td><td class="n">${fmt(r.cash)}</td><td class="n">${fmt(r.gcash)}</td><td class="n">${fmt(r.bank)}</td><td class="n">${fmt(r.cash + r.gcash + r.bank)}</td><td class="n">${fmt(r.exp)}</td><td class="n">${r.groom ?? ""}</td><td class="n">${r.board ?? ""}</td></tr>`;
   });
-  h += `<tr class="tot"><td>TOTAL</td><td class="n">${fmt(c.tot.cash)}</td><td class="n">${fmt(c.tot.gcash)}</td><td class="n">${fmt(c.tot.bank)}</td><td class="n">${fmt(c.tot.sales)}</td><td class="n">${fmt(c.tot.exp)}</td></tr></table>`;
+  h += `<tr class="tot"><td>TOTAL</td><td class="n">${fmt(c.tot.cash)}</td><td class="n">${fmt(c.tot.gcash)}</td><td class="n">${fmt(c.tot.bank)}</td><td class="n">${fmt(c.tot.sales)}</td><td class="n">${fmt(c.tot.exp)}</td><td class="n">${sum(c.dayNums.map(d => m.days[d].groom || 0))}</td><td class="n">${sum(c.dayNums.map(d => m.days[d].board || 0))}</td></tr></table>`;
   el.innerHTML = h;
 }
 
@@ -503,6 +527,9 @@ function addToRecords(text) {
     const k = keyOf(r.y, r.mo);
     const m = state.months[k] || (state.months[k] = { days: {}, ranges: [], payroll: [] });
     m.days[r.d] = { cash: r.cash, gcash: r.gcash, bank: r.bank, exp: r.exp, note: r.note, total: r.total };
+    for (const f of ["groom", "board", "groomPay", "boardPay"]) if (r[f] !== undefined) m.days[r.d][f] = r[f];
+    if (r.expTotal !== undefined && Math.abs(r.exp - r.expTotal) > 0.01)
+      warns.push(`${MON[r.mo]} ${r.d}: expenses add up to ${fmt(r.exp)} but your notes say Total ${fmt(r.expTotal)}. Please check (you can fix it in Records).`);
     const sum = r.cash + r.gcash + r.bank;
     if (r.total !== null && Math.abs(sum - r.total) > 0.01)
       warns.push(`${MON[r.mo]} ${r.d}: Cash + GCash + Bank = ${fmt(sum)} but your notes say Total sales ${fmt(r.total)}. Please check (you can fix it in Records).`);
@@ -1081,10 +1108,32 @@ document.getElementById("noteFiles").onchange = async e => {
   const box = document.getElementById("notes");
   box.value = [box.value.trim(), ...texts.map(t => t.trim())].filter(Boolean).join("\n\n");
   e.target.value = "";
-  document.getElementById("pasteMsg").innerHTML = `<div class="msg ok">${files.length} file(s) loaded. Press "Add to records" to check them.</div>`;
+  document.getElementById("pasteMsg").innerHTML = `<div class="msg ok">${files.length} file(s) loaded. Press "Add to fields" to check them.</div>`;
 };
 document.getElementById("btnClear").onclick = () => { document.getElementById("notes").value = ""; document.getElementById("pasteMsg").innerHTML = ""; };
+// Fill the one-day form from the pasted notes; saving is left to "Save this day".
 document.getElementById("btnAdd").onclick = () => {
+  const text = document.getElementById("notes").value, p = parseNotes(text), box = document.getElementById("pasteMsg");
+  if (!p.days.length) { box.innerHTML = `<div class="msg warn">No 'Date: ...' line was found. Check that the text was copied completely.</div>`; return; }
+  const r = p.days[0], warns = [], ymd = `${r.y}-${String(r.mo + 1).padStart(2, "0")}-${String(r.d).padStart(2, "0")}`;
+  if (r.mo < 0) { box.innerHTML = `<div class="msg warn">The month in the Date line could not be read.</div>`; return; }
+  $("fDate").value = ymd; $("fDate").onchange(); // shows the saved day first, then the paste overwrites the boxes
+  const gp = r.groomPay || [r.cash, r.gcash, r.bank], bp = r.boardPay || [];
+  PAY.forEach((f, i) => { $("g" + f).value = gp[i] ?? ""; $("b" + f).value = bp[i] ?? ""; });
+  $("fNGroom").value = r.groom ?? ""; $("fNBoard").value = r.board ?? "";
+  setCatInputs(splitExpenses(r.note));
+  const sum = r.cash + r.gcash + r.bank;
+  if (r.miss.length) warns.push(`${r.miss.join(", ")} missing or not a number (put in as 0).`);
+  if (r.total !== null && Math.abs(sum - r.total) > 0.01) warns.push(`Cash + GCash + Bank = ${fmt(sum)} but your notes say Total sales ${fmt(r.total)}.`);
+  if (r.expTotal !== undefined && Math.abs(r.exp - r.expTotal) > 0.01) warns.push(`Expenses add up to ${fmt(r.exp)} but your notes say Total ${fmt(r.expTotal)}.`);
+  const more = p.days.length > 1 || p.ranges.length || p.payroll.length;
+  box.innerHTML = `<div class="msg ok">${MON[r.mo]} ${r.d}, ${r.y} was put into the form above: sales ${fmt(sum)}, expenses ${fmt(r.exp)}. Check the numbers, then press Save this day.</div>` +
+    warns.map(w => `<div class="msg warn">${esc(w)}</div>`).join("") +
+    (more ? `<div class="msg warn">This paste has ${p.days.length} day(s)${p.payroll.length ? " and salary" : ""}. Only the first day went into the form.</div><p><button id="btnAll">Save all days directly instead</button></p>` : "");
+  if (more) $("btnAll").onclick = checkAll;
+  $("fDate").scrollIntoView({ behavior: "smooth", block: "center" });
+};
+function checkAll() { // the old paste flow: check, then save every day, week and salary at once
   const c = checkNotes(document.getElementById("notes").value);
   const box = document.getElementById("pasteMsg");
   if (!c.ok) { box.innerHTML = `<div class="msg warn">${esc(c.msg)}</div>`; box.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
@@ -1105,12 +1154,16 @@ function confirmAdd() {
 const $ = id => document.getElementById(id);
 const catTotal = id => numsOf($(id).value).reduce((a, b) => a + b, 0);
 const setCatInputs = c => CATS.forEach(([k]) => { $("fx_" + k).value = c[k] || ""; });
+const PAY = ["Cash", "Gcash", "Bank"];
 const dayOf = () => { const [y, m, d] = $("fDate").value.split("-").map(Number); return { y, mo: m - 1, d, k: keyOf(y, m - 1) }; };
 $("fDate").value = new Date().toLocaleDateString("en-CA");
 $("fDate").onchange = () => {   // load an existing day so it can be corrected
   if (!$("fDate").value) return;
   const t = dayOf(), r = state.months[t.k] && state.months[t.k].days[t.d];
-  $("fCash").value = r ? r.cash : ""; $("fGcash").value = r ? r.gcash : ""; $("fBank").value = r ? r.bank : ""; setCatInputs(r ? catsOf(r) : {});
+  // days saved before the Grooming/Boarding split show all their money under Grooming
+  const gp = r ? r.groomPay || [r.cash, r.gcash, r.bank] : [], bp = r ? r.boardPay || [] : [];
+  PAY.forEach((f, i) => { $("g" + f).value = gp[i] ?? ""; $("b" + f).value = bp[i] ?? ""; });
+  $("fNGroom").value = r ? r.groom ?? "" : ""; $("fNBoard").value = r ? r.board ?? "" : ""; setCatInputs(r ? catsOf(r) : {});
   $("dayMsg").innerHTML = r ? `<div class="msg ok">This day is already saved. Change the numbers and press Save to correct it.</div>` : "";
 };
 document.getElementById("side").onclick = e => {
@@ -1122,16 +1175,20 @@ document.getElementById("side").onclick = e => {
 $("btnDay").onclick = () => {
   const box = $("dayMsg"), bad = t => { box.innerHTML = `<div class="msg warn">${esc(t)}</div>`; box.scrollIntoView({ behavior: "smooth", block: "center" }); };
   if (!$("fDate").value) return bad("Please pick a date.");
-  const n = id => parseFloat($(id).value) || 0, cash = n("fCash"), gcash = n("fGcash"), bank = n("fBank");
-  if (cash < 0 || gcash < 0 || bank < 0) return bad("Amounts cannot be negative.");
-  if (!$("fCash").value && !$("fGcash").value && !$("fBank").value && !CATS.some(([k]) => $("fx_" + k).value.trim())) return bad("Type at least one amount.");
+  const n = id => parseFloat($(id).value) || 0, groomPay = PAY.map(f => n("g" + f)), boardPay = PAY.map(f => n("b" + f));
+  const [cash, gcash, bank] = PAY.map((f, i) => groomPay[i] + boardPay[i]);
+  const ids = ["fNGroom", "fNBoard", ...PAY.flatMap(f => ["g" + f, "b" + f])];
+  if (ids.some(id => n(id) < 0)) return bad("Amounts cannot be negative.");
+  if (!ids.some(id => $(id).value) && !CATS.some(([k]) => $("fx_" + k).value.trim())) return bad("Type at least one amount.");
   const t = dayOf(), old = state.months[t.k] && state.months[t.k].days[t.d];
   if (old && !confirm(`${MON[t.mo]} ${t.d} is already saved. Replace it?`)) return;
   if (!cash && !gcash && !bank && !confirm("Cash, GCash and Bank are all 0. Save anyway?")) return;
   const m = state.months[t.k] || (state.months[t.k] = { days: {}, ranges: [], payroll: [] });
   const cats = {}; CATS.forEach(([k]) => { cats[k] = catTotal("fx_" + k); });
   const note = CATS.filter(([k]) => $("fx_" + k).value.trim()).map(([k]) => `${$("fx_" + k).value.trim()} ${k}`).join(", ");
-  m.days[t.d] = { cash, gcash, bank, exp: spend(cats), note, cats, total: null };
+  m.days[t.d] = { cash, gcash, bank, exp: spend(cats), note, cats, total: null, groomPay, boardPay };
+  if ($("fNGroom").value) m.days[t.d].groom = n("fNGroom");
+  if ($("fNBoard").value) m.days[t.d].board = n("fNBoard");
   save(); current = t.k; refreshMonths();
   uploadPending();
   justAdded = [t.k + "-" + t.d]; renderSide();
@@ -1430,6 +1487,7 @@ document.getElementById("dailyTable").addEventListener("change", async e => {
     r.exp = spend(r.cats); r.note = CATS.filter(([x]) => r.cats[x]).map(([x]) => `${r.cats[x]} ${x}`).join(", ");
   } else {
     r[f] = f === "note" ? t.value : (parseFloat(t.value) || 0);
+    if (f !== "note") { delete r.groomPay; delete r.boardPay; } // the Grooming/Boarding split no longer matches
     if (f === "note" && expenseTotal(t.value)) { r.exp = expenseTotal(t.value); r.cats = splitExpenses(t.value); }
   }
   r.total = null; save(); renderRecords();
