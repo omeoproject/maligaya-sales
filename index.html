@@ -262,6 +262,7 @@
     <b>Daily records</b> <span class="muted" id="recTitle"></span> <button type="button" id="btnEditAll">Edit all</button>
     <div id="dailyTable" style="overflow-x:auto"></div>
     <p><b>Add / fix a day:</b> <input type="date" id="newDate"> <button id="btnNewDay">Add day</button></p>
+    <p><b>Copy:</b> <span id="cpF"></span><br><select id="cpW" style="width:auto"></select> from <input type="date" id="cpA"> to <input type="date" id="cpB"> <button type="button" id="btnCopy">Copy</button> <span id="cpMsg" class="muted"></span></p>
     <div id="dayWarn"></div>
   </div>
   <div class="card">
@@ -707,6 +708,8 @@ function renderRecords() {
   box.innerHTML = h;
   if (!recFiles || recKey !== current) { recFiles = null; loadRecFiles(current); }
   renderWeeks();
+  const day = v => { const t = new Date(p.y, p.mo, v); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; };
+  $("cpW").innerHTML = `<option value="">Custom dates</option>` + effRanges(current).map((r, i) => `<option value="${day(r.a)}|${day(r.b)}">Week ${i + 1} (${dayLabel(current, r.a)} - ${dayLabel(current, r.b)})</option>`).join("");
   document.getElementById("dayWarn").innerHTML = warnList(current).map(w => `<div class="msg warn">${esc(w)}</div>`).join("");
 
   // payroll
@@ -1501,6 +1504,31 @@ document.getElementById("dailyTable").addEventListener("click", async e => {
   if (d && confirm("Delete this day?")) { delete state.months[current].days[d]; editDays.delete(d); save(); renderRecords(); }
 });
 document.getElementById("btnEditAll").addEventListener("click", () => { editAll = !editAll; editDays.clear(); renderRecords(); });
+// Copy chosen columns for a date range: a header line, one "Mon D<tab>amounts" line per saved day, then a Total line (pastes into Excel or a chat)
+const CP_F = [["cash", "Cash", r => r.cash], ["gcash", "GCash", r => r.gcash], ["bank", "Bank", r => r.bank], ["total", "Total sales", r => r.cash + r.gcash + r.bank],
+  ...CATS.map(([k, t]) => [k, t, r => catsOf(r)[k]]), ["exp", "Expenses", r => r.exp]];
+$("cpF").innerHTML = CP_F.map(([k, t], i) => `<label style="margin-right:12px;white-space:nowrap"><input type="checkbox" value="${k}"${i ? "" : " checked"}> ${t}</label>`).join("");
+function copyLines(fs, a, b) {
+  const cols = CP_F.filter(x => fs.includes(x[0])), tot = cols.map(() => 0), out = [];
+  for (let t = new Date(a + "T00:00"); t <= new Date(b + "T00:00"); t.setDate(t.getDate() + 1)) {
+    const m = state.months[`${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}`], r = m && m.days[t.getDate()];
+    if (!r) continue;
+    const vs = cols.map(([, , get], i) => { const v = get(r) || 0; tot[i] += v; return v; });
+    out.push([`${MON[t.getMonth()]} ${t.getDate()}`, ...vs].join("\t"));
+  }
+  return { n: out.length, tot, text: [["Date", ...cols.map(x => x[1])].join("\t"), ...out, ["Total", ...tot].join("\t")].join("\n") };
+}
+$("cpW").onchange = () => { if ($("cpW").value) [$("cpA").value, $("cpB").value] = $("cpW").value.split("|"); };
+$("cpA").oninput = $("cpB").oninput = () => { $("cpW").value = ""; }; // typing a date means custom dates
+$("btnCopy").onclick = async () => {
+  const a = $("cpA").value, b = $("cpB").value || a, fs = [...$("cpF").querySelectorAll("input:checked")].map(x => x.value);
+  if (!fs.length) { $("cpMsg").textContent = "Tick at least one column to copy."; return; }
+  if (!a || b < a) { $("cpMsg").textContent = "Pick a start date, and an end date on or after it."; return; }
+  const c = copyLines(fs, a, b);
+  if (!c.n) { $("cpMsg").textContent = "No saved days in those dates."; return; }
+  try { await navigator.clipboard.writeText(c.text); $("cpMsg").textContent = `Copied ${fs.length} column(s) for ${c.n} day(s). Paste it anywhere.`; }
+  catch (x) { $("cpMsg").textContent = "Could not copy. Please try again."; }
+};
 document.getElementById("weekSales").addEventListener("change", e => {
   const t = e.target; if (t.dataset.wk2 === undefined) return;
   const m = state.months[current]; if (!m.wk) m.wk = {};
