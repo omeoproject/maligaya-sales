@@ -4,3 +4,4 @@ private/
 node_modules/
 import.sql
 CLAUDE.local.md
+dist/
