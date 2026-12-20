@@ -590,7 +590,15 @@ function renderWeeks() {
   const el = document.getElementById("weekEd");
   if (!current) { el.innerHTML = "<p class='muted'>No records yet.</p>"; return; }
   const { y, mo } = keyParts(current), dim = daysIn(current), iso = d => `${y}-${String(mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-  const pick = (v, i, f) => { const t = new Date(y, mo, v); return `<input type="date" min="${keyOf(y, mo - 1)}-01" max="${keyOf(y, mo + 1)}-${daysIn(keyOf(y, mo + 1))}" value="${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}" data-wk="${i}" data-f="${f}">`; };
+  const day = v => { const t = new Date(y, mo, v); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; };
+  // a week's dates may not reach into a neighbouring week, in this month or the months before and after
+  const rs = effRanges(current), pk = keyOf(y, mo - 1), nk = keyOf(y, mo + 1);
+  const lo0 = state.months[pk] ? effRanges(pk).slice(-1)[0].b - daysIn(pk) + 1 : 1 - daysIn(pk);
+  const hiN = state.months[nk] ? effRanges(nk)[0].a + dim - 1 : dim + daysIn(nk);
+  const pick = (v, i, f) => {
+    const lo = f === "a" ? (i ? rs[i - 1].b + 1 : lo0) : rs[i].a, hi = f === "b" ? (i < rs.length - 1 ? rs[i + 1].a - 1 : hiN) : rs[i].b;
+    return `<input type="date" min="${day(lo)}" max="${day(hi)}" value="${day(v)}" data-wk="${i}" data-f="${f}">`;
+  };
   // week files are keyed by week number ("wk-2026-11-2"), so they follow the position, not the dates
   const wf = i => { const k = `wk-${current}-${i + 1}`, n = (recFiles && recFiles[k] || []).length; return `<span class="files">${n ? `<button type="button" data-rfshow="${k}">Show files (${n})</button>` : ""}<button type="button" data-rfadd="${k}">Add files</button></span>`; };
   el.innerHTML = effRanges(current).map((r, i) => `<div class="wk"><b>Week ${i + 1}</b> <span>from ${pick(r.a, i, "a")}</span> <span>to ${pick(r.b, i, "b")}</span> ${wf(i)} <button class="danger" data-wkdel="${i}">Remove</button></div>`).join("") +
@@ -1553,7 +1561,7 @@ document.getElementById("weekEd").addEventListener("change", e => {
   const t = e.target, i = t.dataset.wk; if (i === undefined || !t.value) return;
   const { y, mo } = keyParts(current), [py, pm, pd] = t.value.split("-").map(Number);
   const d = Math.round((Date.UTC(py, pm - 1, pd) - Date.UTC(y, mo, 1)) / 864e5) + 1; // day number; <1 or >month length = neighbouring month
-  if (d < 1 - daysIn(keyOf(y, mo - 1)) || d > daysIn(current) + daysIn(keyOf(y, mo + 1))) { renderWeeks(); return; }
+  if (t.value < t.min || t.value > t.max) { alert("That date cannot be used: it is in another week, or the week would end before it starts."); renderWeeks(); return; } // typed dates skip the picker's limits
   editWeeks(m => { m.ranges[i][t.dataset.f] = d; });
 });
 document.getElementById("weekEd").addEventListener("click", e => {
