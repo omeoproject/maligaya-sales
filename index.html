@@ -519,7 +519,7 @@ function addToRecords(text) {
 }
 
 /* ---------- helpers ---------- */
-const keyOf = (y, mo) => `${y}-${String(mo + 1).padStart(2, "0")}`;
+const keyOf = (y, mo) => { const t = new Date(y, mo, 1); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}`; };
 const keyParts = k => { const [y, m] = k.split("-"); return { y: +y, mo: +m - 1 }; };
 const sum = a => a.reduce((x, y) => x + y, 0);
 function fmt(n) {
@@ -540,7 +540,7 @@ function weekOf(k, day) {
 }
 function weekLabel(k, i) {
   const m = state.months[k], { y, mo } = keyParts(k);
-  if (m.ranges && m.ranges[i]) return `${MON[mo]} ${m.ranges[i].a}-${m.ranges[i].b}`;
+  if (m.ranges && m.ranges[i]) { const r = m.ranges[i], dim = new Date(y, mo + 1, 0).getDate(); return r.a >= 1 && r.b <= dim ? `${MON[mo]} ${r.a}-${r.b}` : `${dayLabel(k, r.a)} - ${dayLabel(k, r.b)}`; }
   if (m.payroll[i] && m.payroll[i].label) return m.payroll[i].label;
   if (!(m.ranges && m.ranges.length)) {
     const off = (new Date(y, mo, 1).getDay() + 6) % 7;
@@ -551,6 +551,22 @@ function weekLabel(k, i) {
   return `Week ${i + 1}`;
 }
 /* ---------- week setup ---------- */
+// A week may reach into the next/previous month: day numbers below 1 or above the month length (Nov 30 is day 0 of December).
+const dayLabel = (k, n) => { const { y, mo } = keyParts(k), t = new Date(y, mo, n); return `${MON[t.getMonth()]} ${t.getDate()}`; };
+function xdays(k) { // days of the neighbouring months that this month's weeks reach and that no week of their own month covers
+  if (!state.months[k]) return [];
+  const { y, mo } = keyParts(k), rs = effRanges(k), out = [];
+  [-1, 1].forEach(sh => {
+    const j = keyOf(y, mo + sh), mj = state.months[j]; if (!mj) return;
+    const off = sh < 0 ? -daysIn(j) : daysIn(k), rj = effRanges(j);
+    Object.keys(mj.days).forEach(d => {
+      const n = +d + off, w = rs.findIndex(r => n >= r.a && n <= r.b);
+      if (w >= 0 && !rj.some(r => +d >= r.a && +d <= r.b)) out.push({ j, d: +d, w, rec: mj.days[d] });
+    });
+  });
+  return out;
+}
+const lentDays = k => { const { y, mo } = keyParts(k), s = new Set(); [-1, 1].forEach(sh => xdays(keyOf(y, mo + sh)).forEach(x => { if (x.j === k) s.add(x.d); })); return s; };
 const daysIn = k => { const { y, mo } = keyParts(k); return new Date(y, mo + 1, 0).getDate(); };
 function effRanges(k) { // the weeks in use: saved ranges, else Monday-Sunday weeks (same as weekOf/weekLabel)
   const m = state.months[k];
@@ -574,7 +590,7 @@ function renderWeeks() {
   const el = document.getElementById("weekEd");
   if (!current) { el.innerHTML = "<p class='muted'>No records yet.</p>"; return; }
   const { y, mo } = keyParts(current), dim = daysIn(current), iso = d => `${y}-${String(mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-  const pick = (v, i, f) => `<input type="date" min="${iso(1)}" max="${iso(dim)}" value="${iso(Math.min(Math.max(v, 1), dim))}" data-wk="${i}" data-f="${f}">`;
+  const pick = (v, i, f) => { const t = new Date(y, mo, v); return `<input type="date" min="${keyOf(y, mo - 1)}-01" max="${keyOf(y, mo + 1)}-${daysIn(keyOf(y, mo + 1))}" value="${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}" data-wk="${i}" data-f="${f}">`; };
   // week files are keyed by week number ("wk-2026-11-2"), so they follow the position, not the dates
   const wf = i => { const k = `wk-${current}-${i + 1}`, n = (recFiles && recFiles[k] || []).length; return `<span class="files">${n ? `<button type="button" data-rfshow="${k}">Show files (${n})</button>` : ""}<button type="button" data-rfadd="${k}">Add files</button></span>`; };
   el.innerHTML = effRanges(current).map((r, i) => `<div class="wk"><b>Week ${i + 1}</b> <span>from ${pick(r.a, i, "a")}</span> <span>to ${pick(r.b, i, "b")}</span> ${wf(i)} <button class="danger" data-wkdel="${i}">Remove</button></div>`).join("") +
@@ -593,7 +609,9 @@ function compute(k) {
   const abDay = a => (a.date || "").slice(0, 7) === k ? +a.date.slice(8) : 1; // contribution's day in this month
   (m.abonos || []).forEach(a => { nWeeks = Math.max(nWeeks, weekOf(k, abDay(a)) + 1); });
   const weeks = Array.from({ length: nWeeks }, (_, i) => ({ label: weekLabel(k, i), cash: 0, gcash: 0, bank: 0, exp: 0, sal: 0, abono: 0 }));
-  dayNums.forEach(d => { const r = m.days[d], w = weeks[weekOf(k, d)]; w.cash += r.cash; w.gcash += r.gcash; w.bank += r.bank; w.exp += r.exp; });
+  const lent = lentDays(k);
+  xdays(k).forEach(x => { const w = weeks[x.w], r = x.rec; w.cash += r.cash; w.gcash += r.gcash; w.bank += r.bank; w.exp += r.exp; });
+  dayNums.filter(d => !lent.has(d)).forEach(d => { const r = m.days[d], w = weeks[weekOf(k, d)]; w.cash += r.cash; w.gcash += r.gcash; w.bank += r.bank; w.exp += r.exp; });
   const emp = [], own = [], ownP = [], abW = weeks.map(() => ({})), abN = {};
   const addAb = (i, n, v) => { if (!weeks[i]) return; if (!own.includes(n)) own.push(n); weeks[i].abono += v; abW[i][n] = (abW[i][n] || 0) + v; abN[n] = (abN[n] || 0) + v; };
   (m.payroll || []).forEach((p, i) => {
@@ -1533,8 +1551,9 @@ document.getElementById("spTable").addEventListener("click", async e => {
 });
 document.getElementById("weekEd").addEventListener("change", e => {
   const t = e.target, i = t.dataset.wk; if (i === undefined || !t.value) return;
-  const d = +t.value.slice(8), ok = t.value.slice(0, 7) === current;
-  if (!ok) { renderWeeks(); return; }
+  const { y, mo } = keyParts(current), [py, pm, pd] = t.value.split("-").map(Number);
+  const d = Math.round((Date.UTC(py, pm - 1, pd) - Date.UTC(y, mo, 1)) / 864e5) + 1; // day number; <1 or >month length = neighbouring month
+  if (d < 1 - daysIn(keyOf(y, mo - 1)) || d > daysIn(current) + daysIn(keyOf(y, mo + 1))) { renderWeeks(); return; }
   editWeeks(m => { m.ranges[i][t.dataset.f] = d; });
 });
 document.getElementById("weekEd").addEventListener("click", e => {

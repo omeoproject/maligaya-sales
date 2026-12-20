@@ -1,0 +1,26 @@
+{
+  "name": "maligaya-sales",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite build && wrangler dev --port 8787",
+    "dev:ui": "vite",
+    "build": "vite build",
+    "test": "vitest run",
+    "deploy": "vite build && wrangler deploy",
+    "db:migrate": "wrangler d1 migrations apply maligaya-sales --local",
+    "db:migrate:remote": "wrangler d1 migrations apply maligaya-sales --remote"
+  },
+  "dependencies": {
+    "hono": "^4.13.22",
+    "vue": "^3.5.46",
+    "lucide-vue-next": "^1.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.23.0",
+    "@vitejs/plugin-vue": "^6.0.11",
+    "vite": "^8.3.8",
+    "vitest": "^4.1.0",
+    "wrangler": "^4.168.0"
+  }
+}
