@@ -1,3 +1,5 @@
 # Local secrets for `wrangler dev`. Copy this file to .dev.vars (git-ignored) and fill in the values.
 # Keep one empty line here per secret the Worker reads; set production values with `npx wrangler secret put <NAME>`.
 # EXAMPLE_SECRET=
+# Local test sign-in (throwaway, local only): user admin, password <pick one>
+# To use it: node scripts/make-hash.mjs <your test password>  -> put the output in ADMIN_HASH in .dev.vars
