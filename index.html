@@ -215,8 +215,8 @@
     <label>Bank<br><input type="number" id="bBank" min="0" step="any" inputmode="decimal" style="width:100%;box-sizing:border-box"></label>
     </div>
     <b style="display:block;margin-top:8px">Expenses <span class="muted">(one row per expense; Account is who paid: Sales, or an owner from their own money)</span></b>
-    <div class="muted" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;max-width:640px;margin-bottom:2px"><span>Type</span><span>Account</span><span>Source</span><span>Amount</span><span></span></div>
-    <div id="exRows" style="max-width:640px"></div>
+    <div id="exHead"></div>
+    <div id="exRows" style="max-width:780px"></div>
     <p style="margin:6px 0 0"><button type="button" id="exAdd">Add expense row</button></p>
     <div style="margin-top:12px"><b>Files (optional, image or PDF, at most 5 MB together)</b>
       <div class="drop" id="drop" tabindex="0">Drop files here, click here and press Ctrl+V to paste an image, or <button type="button" id="btnPick">Choose files</button></div>
@@ -423,7 +423,7 @@ function setEx(r, ex) {
 const catName = k => (CATS.find(c => c[0] === k) || [k, k])[1];
 // Rows an owner paid from their own money: each also counts as that owner's contribution (abono).
 const ownRows = (m, k) => Object.keys(m.days).flatMap(d => exOf(m.days[d]).filter(x => x.a !== "Sales").map(x =>
-  ({ date: `${k}-${String(d).padStart(2, "0")}`, name: x.a, type: catName(x.t), src: x.s, amount: x.v, note: "From daily expenses" })));
+  ({ date: `${k}-${String(d).padStart(2, "0")}`, name: x.a, type: catName(x.t), src: x.s, amount: x.v, note: x.n || "From daily expenses" })));
 
 function parseNotes(text) {
   const lines = text.split(/\r?\n/).map(l => l.trim());
@@ -703,21 +703,25 @@ function renderRecords() {
   if (!current) { box.innerHTML = "<p class='muted'>No records yet. Paste your notes first.</p>"; pay.innerHTML = ""; renderWeeks(); document.getElementById("dayWarn").innerHTML=""; return; }
   const m = state.months[current], c = compute(current), p = keyParts(current);
   document.getElementById("recTitle").textContent = `${MONFULL[p.mo]} ${p.y}`;
-  let h = `<table><tr><th>Date</th><th>Week</th><th class='n'>Cash</th><th class='n'>GCash</th><th class='n'>Bank</th><th class='n'>Total</th>${CATS.map(([, t]) => `<th class='n'>${esc(t)}</th>`).join("")}<th class='n'>Expenses</th><th>Expense notes</th><th>Files</th><th></th></tr>`;
+  let h = `<table><tr><th>Date</th><th>Week</th><th class='n'>Cash</th><th class='n'>GCash</th><th class='n'>Bank</th><th class='n'>Total</th>${CATS.map(([, t]) => `<th class='n'>${esc(t)}</th>`).join("")}<th class='n'>Total out</th><th>Expense rows</th><th>Files</th><th></th></tr>`;
+  const exText = r => exOf(r).map(x => `${fmt(x.v)} ${catName(x.t)} (${x.a}, ${x.s || "no source"}${x.n ? ", " + x.n : ""})`).join("; ");
   c.dayNums.forEach(d => {
     const r = m.days[d], rc = catsOf(r), ed = editAll || editDays.has(String(d)), iso = `${p.y}-${String(p.mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     h += `<tr><td>${ed ? `<input type="date" data-mv="${d}" value="${iso}" style="width:140px">` : iso}</td><td>${weekOf(current, d) + 1}</td>` +
       ["cash", "gcash", "bank"].map(f => ed ? `<td><input type="number" data-day="${d}" data-f="${f}" value="${r[f]}"></td>` : `<td class="n">${fmt(r[f])}</td>`).join("") +
       `<td class="n">${fmt(r.cash + r.gcash + r.bank)}</td>` +
-      CATS.map(([k]) => ed ? `<td><input type="number" step="any" min="0" data-day="${d}" data-cat="${esc(k)}" value="${rc[k]}"></td>` : `<td class="n">${fmt(rc[k])}</td>`).join("") +
-      `<td class="n">${fmt(r.exp)}</td>` +
-      (ed ? `<td><input type="text" class="note" data-day="${d}" data-f="note" value="${esc(r.note)}"></td>` : `<td>${esc(r.note)}</td>`) +
+      CATS.map(([k]) => `<td class="n">${fmt(rc[k])}</td>`).join("") +
+      `<td class="n">${fmt(r.exp + rc.salary)}</td>` +
+      `<td style="min-width:220px">${esc(exText(r))}</td>` +
       `<td style="min-width:260px"><div class="files">${(recFiles && recFiles[d] || []).length ? `<button type="button" data-rfshow="${d}">Show files (${recFiles[d].length})</button>` : ""}<button type="button" data-rfadd="${d}">Add files</button></div></td>` +
       `<td><button type="button" data-edit="${d}">${editDays.has(String(d)) ? "Done" : "Edit"}</button> <button class="danger" data-del="${d}">x</button></td></tr>`;
+    if (ed) h += `<tr><td colspan="${CATS.length + 10}"><div style="max-width:780px">${EX_HEAD}<div data-exbox="${d}"></div>` +
+      `<p style="margin:4px 0 8px"><button type="button" data-exadd="${d}">Add expense row</button> <button type="button" class="primary" data-exsave="${d}">Save expenses</button></p></div></td></tr>`;
   });
   document.getElementById("btnEditAll").textContent = editAll ? "Done editing" : "Edit all";
-  h += `<tr class="tot"><td colspan="2">TOTAL</td><td class="n">${fmt(c.tot.cash)}</td><td class="n">${fmt(c.tot.gcash)}</td><td class="n">${fmt(c.tot.bank)}</td><td class="n">${fmt(c.tot.sales)}</td>${CATS.map(([k]) => `<td class="n">${fmt(sum(c.dayNums.map(d => catsOf(m.days[d])[k])))}</td>`).join("")}<td class="n">${fmt(c.tot.exp)}</td><td colspan="3"></td></tr></table>`;
+  h += `<tr class="tot"><td colspan="2">TOTAL</td><td class="n">${fmt(c.tot.cash)}</td><td class="n">${fmt(c.tot.gcash)}</td><td class="n">${fmt(c.tot.bank)}</td><td class="n">${fmt(c.tot.sales)}</td>${CATS.map(([k]) => `<td class="n">${fmt(sum(c.dayNums.map(d => catsOf(m.days[d])[k])))}</td>`).join("")}<td class="n">${fmt(c.tot.exp + c.tot.sal)}</td><td colspan="3"></td></tr></table>`;
   box.innerHTML = h;
+  box.querySelectorAll("[data-exbox]").forEach(b => setExRows(exOf(m.days[b.dataset.exbox]), b));
   if (!recFiles || recKey !== current) { recFiles = null; loadRecFiles(current); }
   renderWeeks();
   const day = v => { const t = new Date(p.y, p.mo, v); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; };
@@ -727,13 +731,14 @@ function renderRecords() {
   // payroll
   const xb = (n, kind) => ` <button type="button" class="danger" data-paydel="${esc(n)}" data-kind="${kind}" title="Remove ${esc(n)}">x</button>`;
   const hd = (n, label, kind) => `<th><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;white-space:nowrap"><span>${label}</span>${xb(n, kind)}</div></th>`;
-  let t = "<table style='width:auto'><tr><th>Week</th>" + c.emp.map(n => hd(n, esc(n), "sal")).join("") + "<th class='n'>Total salary</th>" +
+  let t = "<table style='width:auto'><tr><th>Week</th>" + c.emp.map(n => hd(n, esc(n), "sal")).join("") + "<th class='n'>Total salary</th><th class='n'>Salary rows (daily)</th>" +
           c.ownP.map(n => hd(n, `${esc(n)} (abono, from notes)`, "abono")).join("") + "</tr>";
   c.weeks.forEach((w, i) => {
     const pr = (m.payroll || [])[i] || { sal: {}, abono: {} };
     t += `<tr><td style="white-space:nowrap">${esc(w.label)}</td>` +
       c.emp.map(n => `<td><input type="number" step="any" data-pw="${i}" data-kind="sal" data-name="${esc(n)}" value="${pr.sal[n] || 0}"></td>`).join("") +
       `<td class="n" style="padding:0 16px"><b>${fmt(sum(Object.values(pr.sal)))}</b></td>` +
+      `<td class="n" style="padding:0 16px">${fmt(w.sal)}${Math.abs(w.sal - sum(Object.values(pr.sal))) > 0.01 ? ' <span class="neg">(differs)</span>' : ""}</td>` +
       c.ownP.map(n => `<td><input type="number" step="any" data-pw="${i}" data-kind="abono" data-name="${esc(n)}" value="${pr.abono[n] || 0}"></td>`).join("") + "</tr>";
   });
   t += "</table>";
@@ -929,8 +934,8 @@ function renderReport() {
   }
   const EX = c.dayNums.flatMap(d => exOf(m.days[d]).map(x => ({ ...x, d })));
   const PD = EX.filter(x => x.s);
-  if (PD.length) h += `<h2>Expenses paid (with source)</h2><table><tr><th>Date</th><th>Type</th><th>Account</th><th>Paid from</th><th class="n">Amount</th></tr>` +
-    PD.map(x => `<tr><td>${MON[p.mo]} ${x.d}</td><td>${esc(catName(x.t))}</td><td>${esc(x.a)}</td><td>${esc(x.s)}</td><td class="n">${fmt(x.v)}</td></tr>`).join("") + `</table>`;
+  if (PD.length) h += `<h2>Expenses paid (with source)</h2><table><tr><th>Date</th><th>Type</th><th>Account</th><th>Paid from</th><th class="n">Amount</th><th>Note</th></tr>` +
+    PD.map(x => `<tr><td>${MON[p.mo]} ${x.d}</td><td>${esc(catName(x.t))}</td><td>${esc(x.a)}</td><td>${esc(x.s)}</td><td class="n">${fmt(x.v)}</td><td>${esc(x.n || "")}</td></tr>`).join("") + `</table>`;
   { const pd = src => sum(EX.filter(x => x.a === "Sales" && x.s === src).map(x => x.v)), pg = pd("GCash"), pb = pd("Bank");
     const ad = src => sum((m.abonos || []).filter(a => a.src === src && (a.name || "").trim().toLowerCase() === "romeo bernardino iv").map(a => a.amount)), ag = ad("GCash"), ab_ = ad("Bank"), ab = ag + ab_;
     h += `<h2>GCash + Bank Remaining</h2><table><tr><th></th><th class="n">GCash</th><th class="n">Bank</th><th class="n">GCash + Bank</th></tr>` +
@@ -1142,18 +1147,21 @@ function confirmAdd() {
 /* ---------- one-day form ---------- */
 const $ = id => document.getElementById(id);
 const optList = (list, v, blank) => (blank && !v ? '<option value="" selected>-</option>' : "") + list.map(([val, t]) => `<option value="${esc(val)}"${val === v ? " selected" : ""}>${esc(t)}</option>`).join("");
-function exRow(x = { t: "commission", a: "Sales", s: "Cash", v: "" }) { // one expense row: Type - Account - Source - Amount
+function exRow(x = { t: "commission", a: "Sales", s: "Cash", v: "" }, box = $("exRows")) { // one expense row: Type - Account - Source - Amount
   const d = document.createElement("div");
   d.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin-bottom:10px"; // wraps on a phone
   d.innerHTML = `<select data-x="t" aria-label="Type">${optList(CATS.map(([k, t]) => [k, k === "others" ? "Other expenses" : t]), x.t)}</select>` +
     `<select data-x="a" aria-label="Account">${optList([...new Set(["Sales", ...SHARES.map(q => q[0]), x.a])].map(n => [n, n]), x.a)}</select>` +
     `<select data-x="s" aria-label="Source">${optList(SRCS.map(n => [n, n]), x.s, true)}</select>` +
     `<input type="number" data-x="v" min="0" step="any" inputmode="decimal" placeholder="Amount" aria-label="Amount" value="${x.v}">` +
+    `<input type="text" data-x="n" maxlength="120" placeholder="Note (optional)" aria-label="Note" value="${esc(x.n || "")}">` +
     `<button type="button" class="danger" data-xdel="1" title="Remove this row">x</button>`;
-  $("exRows").append(d);
+  box.append(d);
 }
-const setExRows = ex => { $("exRows").innerHTML = ""; (ex.length ? ex : [undefined]).forEach(x => exRow(x)); };
-const readExRows = () => [...$("exRows").children].map(d => { const g = k => d.querySelector(`[data-x="${k}"]`).value; return { t: g("t"), a: g("a"), s: g("s"), v: parseFloat(g("v")) || 0 }; }).filter(x => x.v);
+const EX_HEAD = `<div class="muted" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;max-width:780px;margin-bottom:2px"><span>Type</span><span>Account</span><span>Source</span><span>Amount</span><span>Note</span><span></span></div>`;
+$("exHead").innerHTML = EX_HEAD;
+const setExRows = (ex, box = $("exRows")) => { box.innerHTML = ""; (ex.length ? ex : [undefined]).forEach(x => exRow(x, box)); };
+const readExRows = (box = $("exRows")) => [...box.children].map(d => { const g = k => d.querySelector(`[data-x="${k}"]`).value; const x = { t: g("t"), a: g("a"), s: g("s"), v: parseFloat(g("v")) || 0 }, n = g("n").trim(); if (n) x.n = n; return x; }).filter(x => x.v);
 $("exAdd").onclick = () => exRow();
 $("exRows").onclick = e => { if (e.target.dataset.xdel) e.target.parentElement.remove(); };
 setExRows([]);
@@ -1482,15 +1490,9 @@ document.getElementById("dailyTable").addEventListener("change", async e => {
     return;
   }
   const d = t.dataset.day; if (!d) return;
-  const r = state.months[current].days[d], f = t.dataset.f, k = t.dataset.cat;
-  if (k) { // a category amount: keep the total and the note in step
-    const v = Math.max(parseFloat(t.value) || 0, 0), ex = exOf(r), one = ex.find(x => x.t === k) || { a: "Sales", s: "" }; // that type's rows become one row
-    setEx(r, ex.filter(x => x.t !== k).concat(v ? [{ t: k, a: one.a, s: one.s, v }] : []));
-  } else {
-    r[f] = f === "note" ? t.value : (parseFloat(t.value) || 0);
-    if (f !== "note") { delete r.groomPay; delete r.boardPay; } // the Grooming/Boarding split no longer matches
-    if (f === "note" && expenseTotal(t.value)) { r.exp = expenseTotal(t.value); r.cats = splitExpenses(t.value); delete r.ex; }
-  }
+  const r = state.months[current].days[d], f = t.dataset.f;
+  r[f] = parseFloat(t.value) || 0;
+  delete r.groomPay; delete r.boardPay; // the Grooming/Boarding split no longer matches
   r.total = null; save(); renderRecords();
 });
 document.getElementById("dailyTable").addEventListener("click", async e => {
@@ -1498,6 +1500,13 @@ document.getElementById("dailyTable").addEventListener("click", async e => {
   if (t.rfadd) { openRecModal(t.rfadd); return; }
   if (t.rfshow) { showFiles(t.rfshow); return; }
   if (t.edit) { editDays.has(t.edit) ? editDays.delete(t.edit) : editDays.add(t.edit); renderRecords(); return; }
+  if (t.xdel) { e.target.parentElement.remove(); return; }
+  if (t.exadd) { exRow(undefined, $("dailyTable").querySelector(`[data-exbox="${t.exadd}"]`)); return; }
+  if (t.exsave) {
+    const ex = readExRows($("dailyTable").querySelector(`[data-exbox="${t.exsave}"]`));
+    if (ex.some(x => x.v < 0)) { alert("Amounts cannot be negative."); return; }
+    const r = state.months[current].days[t.exsave]; setEx(r, ex); r.total = null; save(); renderRecords(); return;
+  }
   const d = e.target.dataset.del;
   if (d && confirm("Delete this day?")) { delete state.months[current].days[d]; editDays.delete(d); save(); renderRecords(); }
 });
