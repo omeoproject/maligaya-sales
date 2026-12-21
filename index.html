@@ -216,7 +216,7 @@
     </div>
     <b style="display:block;margin-top:8px">Expenses <span class="muted">(one row per expense; Account is who paid: Sales, or an owner from their own money)</span></b>
     <div id="exHead"></div>
-    <div id="exRows" style="max-width:780px"></div>
+    <div id="exRows" style="max-width:900px"></div>
     <p style="margin:6px 0 0"><button type="button" id="exAdd">Add expense row</button></p>
     <div style="margin-top:12px"><b>Files (optional, image or PDF, at most 5 MB together)</b>
       <div class="drop" id="drop" tabindex="0">Drop files here, click here and press Ctrl+V to paste an image, or <button type="button" id="btnPick">Choose files</button></div>
@@ -410,7 +410,7 @@ function setEx(r, ex) {
   r.ex = ex; r.cats = { commission: 0, bills: 0, rent: 0, others: 0, salary: 0 };
   ex.forEach(x => { r.cats[x.t] = r.cats[x.t] || 0; });
   ex.forEach(x => { r.cats[x.t] += x.v; });
-  r.exp = spend(r.cats); r.note = ex.map(x => `${x.v} ${x.t}${x.a !== "Sales" ? " by " + x.a : ""}`).join(", ");
+  r.exp = spend(r.cats); r.note = ex.map(x => `${x.v} ${x.t}${x.e ? " " + x.e : ""}${x.a !== "Sales" ? " by " + x.a : ""}`).join(", ");
 }
 const catName = k => (CATS.find(c => c[0] === k) || [k, k])[1];
 // Rows an owner paid from their own money: each also counts as that owner's contribution (abono).
@@ -717,7 +717,7 @@ function renderRecords() {
   const m = state.months[current], c = compute(current), p = keyParts(current);
   document.getElementById("recTitle").textContent = `${MONFULL[p.mo]} ${p.y}`;
   let h = `<table><tr><th>Date</th><th>Week</th><th class='n'>Cash</th><th class='n'>GCash</th><th class='n'>Bank</th><th class='n'>Total</th>${CATS.map(([, t]) => `<th class='n'>${esc(t)}</th>`).join("")}<th class='n'>Total out</th><th>Expense rows</th><th>Files</th><th></th></tr>`;
-  const exText = r => exOf(r).map(x => `${fmt(x.v)} ${catName(x.t)} (${x.a}, ${x.s || "no source"}${x.n ? ", " + x.n : ""})`).join("; ");
+  const exText = r => exOf(r).map(x => `${fmt(x.v)} ${catName(x.t)}${x.e ? " - " + x.e : ""} (${x.a}, ${x.s || "no source"}${x.n ? ", " + x.n : ""})`).join("; ");
   c.dayNums.forEach(d => {
     const r = m.days[d], rc = catsOf(r), ed = editAll || editDays.has(String(d)), iso = `${p.y}-${String(p.mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     h += `<tr><td>${ed ? `<input type="date" data-mv="${d}" value="${iso}" style="width:140px">` : iso}</td><td>${weekOf(current, d) + 1}</td>` +
@@ -728,7 +728,7 @@ function renderRecords() {
       `<td style="min-width:220px">${esc(exText(r))}</td>` +
       `<td style="min-width:260px"><div class="files">${(recFiles && recFiles[d] || []).length ? `<button type="button" data-rfshow="${d}">Show files (${recFiles[d].length})</button>` : ""}<button type="button" data-rfadd="${d}">Add files</button></div></td>` +
       `<td><button type="button" data-edit="${d}">${editDays.has(String(d)) ? "Done" : "Edit"}</button> <button class="danger" data-del="${d}">x</button></td></tr>`;
-    if (ed) h += `<tr><td colspan="${CATS.length + 10}"><div style="max-width:780px">${EX_HEAD}<div data-exbox="${d}"></div>` +
+    if (ed) h += `<tr><td colspan="${CATS.length + 10}"><div style="max-width:900px">${EX_HEAD}<div data-exbox="${d}"></div>` +
       `<p style="margin:4px 0 8px"><button type="button" data-exadd="${d}">Add expense row</button> <button type="button" class="primary" data-exsave="${d}">Save expenses</button></p></div></td></tr>`;
   });
   document.getElementById("btnEditAll").textContent = editAll ? "Done editing" : "Edit all";
@@ -1135,8 +1135,10 @@ const $ = id => document.getElementById(id);
 const optList = (list, v, blank) => (blank && !v ? '<option value="" selected>-</option>' : "") + list.map(([val, t]) => `<option value="${esc(val)}"${val === v ? " selected" : ""}>${esc(t)}</option>`).join("");
 function exRow(x = { t: "commission", a: "Sales", s: "Cash", v: "" }, box = $("exRows")) { // one expense row: Type - Account - Source - Amount
   const d = document.createElement("div");
-  d.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin-bottom:10px"; // wraps on a phone
-  d.innerHTML = `<select data-x="t" aria-label="Type">${optList(CATS.map(([k, t]) => [k, k === "others" ? "Other expenses" : t]), x.t)}</select>` +
+  d.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:6px;margin-bottom:10px"; // wraps on a phone
+  const emps = [...new Set([...(state.employees || []), ...(x.e ? [x.e] : [])])]; // keep a removed employee's old rows readable
+  d.innerHTML = `<select data-x="t" aria-label="Type" onchange="this.nextElementSibling.style.visibility = this.value === 'salary' ? 'visible' : 'hidden'">${optList(CATS.map(([k, t]) => [k, k === "others" ? "Other expenses" : t]), x.t)}</select>` +
+    `<select data-x="e" aria-label="Employee" style="visibility:${x.t === "salary" ? "visible" : "hidden"}"><option value="">Select employee</option>${optList(emps.map(n => [n, n]), x.e)}</select>` +
     `<select data-x="a" aria-label="Account">${optList([...new Set(["Sales", ...SHARES.map(q => q[0]), x.a])].map(n => [n, n]), x.a)}</select>` +
     `<select data-x="s" aria-label="Source">${optList(SRCS.map(n => [n, n]), x.s, true)}</select>` +
     `<input type="number" data-x="v" min="0" step="any" inputmode="decimal" placeholder="Amount" aria-label="Amount" value="${x.v}">` +
@@ -1144,10 +1146,10 @@ function exRow(x = { t: "commission", a: "Sales", s: "Cash", v: "" }, box = $("e
     `<button type="button" class="danger" data-xdel="1" title="Remove this row">x</button>`;
   box.append(d);
 }
-const EX_HEAD = `<div class="muted" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;max-width:780px;margin-bottom:2px"><span>Type</span><span>Account</span><span>Source</span><span>Amount</span><span>Note</span><span></span></div>`;
+const EX_HEAD = `<div class="muted" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:6px;max-width:900px;margin-bottom:2px"><span>Type</span><span>Employee</span><span>Account</span><span>Source</span><span>Amount</span><span>Note</span><span></span></div>`;
 $("exHead").innerHTML = EX_HEAD;
 const setExRows = (ex, box = $("exRows")) => { box.innerHTML = ""; (ex.length ? ex : [undefined]).forEach(x => exRow(x, box)); };
-const readExRows = (box = $("exRows")) => [...box.children].map(d => { const g = k => d.querySelector(`[data-x="${k}"]`).value; const x = { t: g("t"), a: g("a"), s: g("s"), v: parseFloat(g("v")) || 0 }, n = g("n").trim(); if (n) x.n = n; return x; }).filter(x => x.v);
+const readExRows = (box = $("exRows")) => [...box.children].map(d => { const g = k => d.querySelector(`[data-x="${k}"]`).value; const x = { t: g("t"), a: g("a"), s: g("s"), v: parseFloat(g("v")) || 0 }, n = g("n").trim(); if (n) x.n = n; if (x.t === "salary" && g("e")) x.e = g("e"); return x; }).filter(x => x.v);
 $("exAdd").onclick = () => exRow();
 $("exRows").onclick = e => { if (e.target.dataset.xdel) e.target.parentElement.remove(); };
 setExRows([]);
@@ -1177,6 +1179,7 @@ $("btnDay").onclick = () => {
   const ids = ["fNGroom", "fNBoard", ...PAY.flatMap(f => ["g" + f, "b" + f])];
   const ex = readExRows();
   if (ids.some(id => n(id) < 0) || ex.some(x => x.v < 0)) return bad("Amounts cannot be negative.");
+  if (ex.some(x => x.t === "salary" && !x.e)) return bad("Please pick the employee for each Salary row.");
   if (!ids.some(id => $(id).value) && !ex.length) return bad("Type at least one amount.");
   const t = dayOf(), old = state.months[t.k] && state.months[t.k].days[t.d];
   if (old && !confirm(`${MON[t.mo]} ${t.d} is already saved. Replace it?`)) return;
@@ -1491,6 +1494,7 @@ document.getElementById("dailyTable").addEventListener("click", async e => {
   if (t.exsave) {
     const ex = readExRows($("dailyTable").querySelector(`[data-exbox="${t.exsave}"]`));
     if (ex.some(x => x.v < 0)) { alert("Amounts cannot be negative."); return; }
+    if (ex.some(x => x.t === "salary" && !x.e)) { alert("Please pick the employee for each Salary row."); return; }
     const r = state.months[current].days[t.exsave]; setEx(r, ex); r.total = null; save(); renderRecords(); return;
   }
   const d = e.target.dataset.del;
@@ -1696,7 +1700,7 @@ $("tyList").onclick = e => {
   if (used) { alert(`${n} is used in saved days, so it cannot be removed. Change those rows to another type first.`); return; }
   if (confirm(`Remove the expense type ${n}?`)) { state.expenseTypes.splice(i, 1); saveTypes(); }
 };
-function saveEmp() { api("PUT", "/api/employees", JSON.stringify(state.employees)).catch(() => alert("Could not save the employees. Check your internet and try again.")); renderEmp(); }
+function saveEmp() { setExRows(readExRows()); api("PUT", "/api/employees", JSON.stringify(state.employees)).catch(() => alert("Could not save the employees. Check your internet and try again.")); renderEmp(); }
 document.getElementById("empAdd").onclick = () => {
   const el = document.getElementById("empName"), n = el.value.trim(); if (!n) return;
   state.employees = state.employees || [];
@@ -1729,7 +1733,7 @@ async function movePayments() {
 async function start() {
   const r = await fetch("/api/state");
   if (r.status === 401) return showLogin();
-  state = await r.json(); setTypes();
+  state = await r.json(); setTypes(); setExRows([]); // rebuild the first row with the loaded types and employees
   for (const k in state.months) synced[k] = JSON.stringify(state.months[k]);
   await movePayments();
   document.querySelector("main").hidden = false;
