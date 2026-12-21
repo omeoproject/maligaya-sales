@@ -265,7 +265,7 @@
     <div id="dayWarn"></div>
   </div>
   <div class="card">
-    <b>Weeks</b> <span class="muted">One row per week: its dates, the salary you owe, and its sales. Grey numbers are filled in for you (income and Others from the daily records, Salary from the salary owed, Cash on hand = Cash minus Others). Type a number to change one, or clear the box to go back to automatic. Remaining to transfer is Salary minus Cash on hand minus Christian Ornopia's salary abono.</span>
+    <b>Weeks</b> <span class="muted">One row per week: its dates, the salary you owe, and its sales. These amounts only go to the report's Weekly Sales Record, to compare with the daily sales; all totals, net and profit shares come from the daily records. Grey numbers are filled in for you (income and Others from the daily records, Salary from the salary owed, Cash on hand = Cash minus Others). Type a number to change one, or clear the box to go back to automatic. Remaining to transfer is Salary minus Cash on hand minus Christian Ornopia's salary abono.</span>
     <div id="weekEd" style="overflow-x:auto"></div>
     <p><button id="btnAddWeek">Add a week</button> <button id="btnResetWeeks">Reset to automatic</button></p>
   </div>
@@ -786,7 +786,6 @@ const newId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 12);
 const SHARES = [["Christian Ornopia", 60], ["Romeo Bernardino IV", 40]]; // co-owner profit split, percent
 // Shares sent are a log in m.shareSent: [{name, amount, date, note}]. They never feed compute().
 const sharesOf = m => SHARES.map(([n, d]) => [n, m.sharePct && m.sharePct[n] !== undefined ? m.sharePct[n] : d]); // percent can be changed per month in Records
-function netAfter(m, c) { return sum(c.weeks.map((w, i) => { const x = wkOf(m, i, c); return x.cash + x.gcash + x.bank - x.oth - x.sal; })); } // same as the Month row of Weekly Sales Record
 function renderShareSent(m, c) {
   document.getElementById("shForm").innerHTML = `<select id="shName">${SHARES.map(s => `<option>${s[0]}</option>`).join("")}</select>
     <input id="shAmt" type="number" step="any" min="0" placeholder="Amount sent">
@@ -796,7 +795,7 @@ function renderShareSent(m, c) {
   const L = m.shareSent || [];
   if (L.some(x => !x.id)) { L.forEach(x => { x.id = x.id || newId(); }); save(); } // records made before files existed
   const f = x => (recFiles && recFiles["shr-" + x.id]) || [];
-  const net = netAfter(m, c), got = n => sum(L.filter(x => x.name === n).map(x => x.amount));
+  const net = c.tot.net, got = n => sum(L.filter(x => x.name === n).map(x => x.amount));
   const bad = Math.abs(sum(sharesOf(m).map(q => q[1])) - 100) > 0.001;
   const due = "<table><tr><th>Co-owner</th><th class='n'>Share</th><th class='n'>Amount to share</th><th class='n'>Sent</th><th class='n'>Not yet sent</th></tr>" +
     sharesOf(m).map(([n, pc]) => `<tr><td>${n}</td><td class="n"><input type="number" step="any" min="0" max="100" data-shpct="${esc(n)}" value="${pc}" style="width:70px"> %</td><td class="n">${nc(net * pc / 100)}</td><td class="n">${fmt(got(n))}</td><td class="n">${nys(net * pc / 100 - got(n))}</td></tr>`).join("") + "</table>" + (bad ? "<p class='muted'><b>Warning:</b> the shares do not add up to 100%.</p>" : "");
@@ -855,7 +854,7 @@ function renderReport() {
   const m = state.months[current], c = compute(current), p = keyParts(current), T = c.tot;
   const today = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
   const hasPay = c.emp.length > 0;
-  const wkNet = netAfter(m, c);
+  const wkNet = c.tot.net; // daily records decide the money; the Weeks table is only for comparing
   let h = `<div id="sumBox"><img class="rlogo" src="${LOGO}" alt="Noah's Bark Pet Grooming"><h1>Maligaya Sales Report: ${MONFULL[p.mo]} ${p.y}</h1>
   <div class="sub">Report date: ${today} &nbsp;|&nbsp; Amounts in PHP</div>
 
