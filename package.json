@@ -7,7 +7,7 @@
     "dev": "vite build && wrangler dev --port 8787",
     "dev:ui": "vite",
     "build": "vite build",
-    "test": "node test/receipt.mjs && node test/weeks.mjs && vitest run",
+    "test": "node test/receipt.mjs && node test/weeks.mjs && node test/save.mjs && vitest run",
     "deploy": "vite build && wrangler deploy",
     "db:migrate": "wrangler d1 migrations apply maligaya-sales --local",
     "db:migrate:remote": "wrangler d1 migrations apply maligaya-sales --remote"
