@@ -3,18 +3,21 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "postinstall": "node scripts/copy-ocr.mjs",
     "dev": "vite build && wrangler dev --port 8787",
     "dev:ui": "vite",
     "build": "vite build",
-    "test": "vitest run",
+    "test": "node test/receipt.mjs && vitest run",
     "deploy": "vite build && wrangler deploy",
     "db:migrate": "wrangler d1 migrations apply maligaya-sales --local",
     "db:migrate:remote": "wrangler d1 migrations apply maligaya-sales --remote"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
     "hono": "^4.13.22",
-    "vue": "^3.5.46",
-    "lucide-vue-next": "^1.0.0"
+    "lucide-vue-next": "^1.0.0",
+    "tesseract.js": "^7.0.0",
+    "vue": "^3.5.46"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.23.0",
