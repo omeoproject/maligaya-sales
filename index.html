@@ -267,7 +267,7 @@
     <div id="dayWarn"></div>
   </div>
   <div class="card">
-    <b>Weeks</b> <span class="muted">One row per week: its dates, the salary you owe, and its sales. These amounts only go to the report's Weekly Sales Record, to compare with the daily sales; all totals, net and profit shares come from the daily records. Grey numbers are filled in for you (income and Others from the daily records, Salary from the salary owed, Cash on hand = Cash minus Others). Type a number to change one, or clear the box to go back to automatic. Remaining to transfer is Salary minus Cash on hand minus Christian Ornopia's salary abono.</span>
+    <b>Weeks</b> <span class="muted">One row per week: its dates, the salary you owe, and its sales. These amounts only go to the report's Weekly Sales Record, to compare with the daily sales; all totals, net and profit shares come from the daily records. Grey numbers are filled in for you (income and Others from the daily records, Salary from the salary owed, Cash on hand = Cash minus Others by cash). Others by cash, GCash and bank come from the Source of each daily expense row. Type a number to change one, or clear the box to go back to automatic. Remaining to transfer is Salary minus Cash on hand minus Christian Ornopia's salary abono.</span>
     <div id="weekEd" style="overflow-x:auto"></div>
     <p><button id="btnAddWeek">Add a week</button> <button id="btnResetWeeks">Reset to automatic</button></p>
   </div>
@@ -428,7 +428,7 @@ function catsOf(r) { // days saved before categories existed are sorted from the
 }
 // Expense rows r.ex = [{t: CATS key, a: account ("Sales" or an owner), s: source ("Cash"/"GCash"/"Bank"/"" not set), v: amount}].
 // r.cats, r.exp and r.note are kept in step so older code keeps working. Days saved before rows existed show their categories as Sales rows.
-const SRCS = ["Cash", "GCash", "Bank"];
+const SRCS = ["Cash", "GCash", "Bank"], OTH = { Cash: "othCash", GCash: "othGcash", Bank: "othBank" }; // OTH: week field per source
 const exOf = r => r.ex || CATS.filter(([k]) => catsOf(r)[k]).map(([k]) => ({ t: k, a: "Sales", s: "", v: catsOf(r)[k] }));
 function setEx(r, ex) {
   r.ex = ex; r.cats = { commission: 0, bills: 0, rent: 0, others: 0, salary: 0 };
@@ -663,23 +663,23 @@ function renderWeeks() {
   // an empty box means automatic: the grey placeholder shows the amount that is used
   const num = (i, f, v, auto) => `<td><input type="number" step="any" data-wk2="${i}" data-f="${f}" value="${v === undefined ? "" : v}" placeholder="${+auto.toFixed(2)}" title="Empty = automatic (${fmt(auto)})" style="width:85px"></td>`;
   const C = "style='text-align:center'", R = "rowspan='2'";
-  let t = `<table style='width:auto'><tr><th ${R}>Week</th><th ${R}>From</th><th ${R}>To</th><th colspan='${c.emp.length + c.ownP.length + 1}' ${C}>Salary owed</th><th colspan='4' ${C}>Income</th><th colspan='3' ${C}>Expenses</th>` +
+  let t = `<table style='width:auto'><tr><th ${R}>Week</th><th ${R}>From</th><th ${R}>To</th><th colspan='${c.emp.length + c.ownP.length + 1}' ${C}>Salary owed</th><th colspan='4' ${C}>Income</th><th colspan='6' ${C}>Expenses</th>` +
     `<th class='n' ${R}>Cash on hand</th><th class='n' ${R}>Abono Christian (salary)</th><th class='n' ${R}>Remaining to transfer</th><th ${R}>Files</th><th ${R}></th></tr><tr>` +
     c.emp.map(n => hd(n, esc(n), "sal")).join("") + c.ownP.map(n => hd(n, `${esc(n)} (abono, from notes)`, "abono")).join("") +
-    "<th class='n'>Total</th><th class='n'>Cash</th><th class='n'>GCash</th><th class='n'>Bank transfer</th><th class='n'>Total</th><th class='n'>Salary</th><th class='n'>Others</th><th class='n'>Total</th></tr>";
+    "<th class='n'>Total</th><th class='n'>Cash</th><th class='n'>GCash</th><th class='n'>Bank transfer</th><th class='n'>Total</th><th class='n'>Salary</th><th class='n'>Others by cash</th><th class='n'>Others by GCash</th><th class='n'>Others by bank</th><th class='n'>Others total</th><th class='n'>Total</th></tr>";
   c.weeks.forEach((w, i) => {
     const r = (m.wk && m.wk[i]) || {}, a = wkAuto(m, i, c), x = wkOf(m, i, c), pr = (m.payroll || [])[i] || { sal: {}, abono: {} }, has = i < rs.length;
     t += `<tr><td style="white-space:nowrap"><b>Week ${i + 1}</b></td>` + (has ? `<td>${pick(rs[i].a, i, "a")}</td><td>${pick(rs[i].b, i, "b")}</td>` : `<td colspan="2">${esc(w.label)}</td>`) +
       c.emp.map(n => pin(i, "sal", n, pr.sal[n])).join("") + c.ownP.map(n => pin(i, "abono", n, pr.abono[n])).join("") +
       `<td class="n"><b>${fmt(sum(Object.values(pr.sal)))}</b></td>` +
       ["cash", "gcash", "bank"].map(f => num(i, f, r[f], a[f])).join("") + `<td class="n">${fmt(x.cash + x.gcash + x.bank)}</td>` +
-      num(i, "sal", r.sal, a.sal) + num(i, "oth", r.oth, a.oth) + `<td class="n">${fmt(x.sal + x.oth)}</td>` +
-      num(i, "coh", r.coh, x.cash - x.oth) + `<td class="n">${fmt(ca[i] || 0)}</td><td class="n"><b>${nc(x.sal - x.coh - (ca[i] || 0))}</b></td>` +
+      num(i, "sal", r.sal, a.sal) + Object.values(OTH).map(f => num(i, f, r[f], a[f])).join("") + num(i, "oth", r.oth, a.oth) + `<td class="n">${fmt(x.sal + x.oth)}</td>` +
+      num(i, "coh", r.coh, x.cash - x.othCash) + `<td class="n">${fmt(ca[i] || 0)}</td><td class="n"><b>${nc(x.sal - x.coh - (ca[i] || 0))}</b></td>` +
       `<td>${has ? wf(i) : ""}</td><td>${has ? `<button class="danger" data-wkdel="${i}">Remove</button>` : ""}</td></tr>`;
   });
   el.innerHTML = t + "</table>" +
     `<p style="margin-top:10px"><select id="payName" style="width:200px"><option value="">Select employee</option>${(state.employees || []).filter(n => !c.emp.includes(n)).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select> <button id="payAdd">Add employee</button></p>` +
-    weekIssues(current).map(w => `<div class="msg warn">${esc(w)}</div>`).join("");
+    weekIssues(current).concat(othIssues(m, c)).map(w => `<div class="msg warn">${esc(w)}</div>`).join("");
 }
 function editWeeks(fn) { // saves the weeks in use as this month's own list, then changes it
   const m = state.months[current]; if (!m.autoRanges) m.autoRanges = (m.ranges || []).map(r => ({ a: r.a, b: r.b })); // keeps the original weeks for Reset
@@ -693,9 +693,10 @@ function compute(k) {
   dayNums.forEach(d => { nWeeks = Math.max(nWeeks, weekOf(k, d) + 1); });
   const abDay = a => (a.date || "").slice(0, 7) === k ? +a.date.slice(8) : 1; // contribution's day in this month
   (m.abonos || []).forEach(a => { nWeeks = Math.max(nWeeks, weekOf(k, abDay(a)) + 1); });
-  const weeks = Array.from({ length: nWeeks }, (_, i) => ({ label: weekLabel(k, i), cash: 0, gcash: 0, bank: 0, exp: 0, sal: 0, abono: 0 }));
+  const weeks = Array.from({ length: nWeeks }, (_, i) => ({ label: weekLabel(k, i), cash: 0, gcash: 0, bank: 0, exp: 0, sal: 0, abono: 0, othCash: 0, othGcash: 0, othBank: 0 }));
   const lent = lentDays(k);
-  const addDay = (w, r) => { w.cash += r.cash; w.gcash += r.gcash; w.bank += r.bank; w.exp += r.exp; w.sal += catsOf(r).salary; }; // salary = the day's Salary rows
+  const addDay = (w, r) => { w.cash += r.cash; w.gcash += r.gcash; w.bank += r.bank; w.exp += r.exp; w.sal += catsOf(r).salary; // salary = the day's Salary rows
+    exOf(r).forEach(x => { if (x.t !== "salary" && OTH[x.s]) w[OTH[x.s]] += x.v; }); };
   xdays(k).forEach(x => addDay(weeks[x.w], x.rec));
   dayNums.filter(d => !lent.has(d)).forEach(d => addDay(weeks[weekOf(k, d)], m.days[d]));
   const emp = [], own = [], ownP = [], abW = weeks.map(() => ({})), abN = {};
@@ -771,15 +772,22 @@ function renderRecords() {
 }
 const nys = n => Math.abs(n) < 0.005 ? `<span class="ok">0</span>` : nc(n); // "Not yet sent": zero shows green, never -0
 const nc = n => n < 0 ? `<span class="neg">${fmt(n)}</span>` : fmt(n);
-// m.wk = {weekIndex: {cash, gcash, bank, sal, oth, coh}} typed by the owner; a missing field is automatic (wkAuto), coh missing = Cash - Others
+// m.wk = {weekIndex: {cash, gcash, bank, sal, othCash, othGcash, othBank, oth, coh}} typed by the owner; a missing field is automatic (wkAuto), coh missing = Cash - Others by cash
 function wkAuto(m, i, c) { // income and Others from the daily records, Salary from the salary owed (else the daily Salary rows)
   const w = c.weeks[i] || {}, owed = sum(Object.values(((m.payroll || [])[i] || {}).sal || {}));
-  return { cash: w.cash || 0, gcash: w.gcash || 0, bank: w.bank || 0, sal: owed || w.sal || 0, oth: w.exp || 0 };
+  const by = Object.fromEntries(Object.values(OTH).map(f => [f, w[f] || 0]));
+  return { cash: w.cash || 0, gcash: w.gcash || 0, bank: w.bank || 0, sal: owed || w.sal || 0, ...by, oth: w.exp || 0 };
+}
+function othIssues(m, c) { // Others by cash + GCash + bank should add up to Others total; never fixed, only shown
+  return c.weeks.map((w, i) => {
+    const x = wkOf(m, i, c), s = x.othCash + x.othGcash + x.othBank;
+    return Math.abs(s - x.oth) < 0.01 ? "" : `Week ${i + 1}: Others by cash + GCash + bank = ${s ? fmt(s) : "0"} but Others total is ${fmt(x.oth)} (difference ${fmt(x.oth - s)}). Cash on hand subtracts only Others by cash, so it may be wrong until this is fixed. Set the source on the daily expense rows, or type the amounts in the Weeks table (Records).`;
+  }).filter(Boolean);
 }
 function wkOf(m, i, c) {
   const r = (m.wk && m.wk[i]) || {}, a = wkAuto(m, i, c), n = f => r[f] !== undefined ? r[f] : a[f];
-  const x = { cash: n("cash"), gcash: n("gcash"), bank: n("bank"), sal: n("sal"), oth: n("oth") };
-  x.coh = r.coh !== undefined ? r.coh : x.cash - x.oth;
+  const x = { cash: n("cash"), gcash: n("gcash"), bank: n("bank"), sal: n("sal"), othCash: n("othCash"), othGcash: n("othGcash"), othBank: n("othBank"), oth: n("oth") };
+  x.coh = r.coh !== undefined ? r.coh : x.cash - x.othCash;
   return x;
 }
 // Christian Ornopia's Salary-type abono per week index; it reduces "Remaining to transfer" (he paid that salary himself).
@@ -968,7 +976,7 @@ function renderReport() {
     h += `<tr><td>${MON[p.mo]} ${d}</td><td class="n">${fmt(r.cash)}</td><td class="n">${fmt(r.gcash)}</td><td class="n">${fmt(r.bank)}</td><td class="n">${fmt(r.cash + r.gcash + r.bank)}</td><td class="n">${fmt(r.exp)}</td></tr>`; });
   h += `<tr class="tot"><td>Month</td><td class="n">${fmt(T.cash)}</td><td class="n">${fmt(T.gcash)}</td><td class="n">${fmt(T.bank)}</td><td class="n">${fmt(T.sales)}</td><td class="n">${fmt(T.exp)}</td></tr></table>`;
   h += `<div class="note">Days not listed had no sales and no expenses. Salary rows are shown as Salaries, not in Expenses.</div>`;
-  warnList(current).concat(weekIssues(current)).forEach(w => { h += `<div class="note"><b>Check:</b> ${esc(w)}</div>`; });
+  warnList(current).concat(weekIssues(current), othIssues(m, c)).forEach(w => { h += `<div class="note"><b>Check:</b> ${esc(w)}</div>`; });
   h += `<div class="sign"><div>Prepared by</div><div>Checked by</div></div>`;
   el.innerHTML = h;
 }
