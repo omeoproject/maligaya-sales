@@ -260,7 +260,7 @@
 <!-- RECORDS -->
 <section id="vRecords" class="hidden">
   <div class="card">
-    <b>Daily records</b> <span class="muted" id="recTitle"></span> <button type="button" id="btnEditAll">Edit all</button>
+    <b>Daily records</b> <span class="muted" id="recTitle"></span> <button type="button" id="btnEditAll">Edit all</button> <button type="button" class="primary hidden" id="btnDaySaveAll">Save all</button> <button type="button" class="hidden" id="btnDayCancelAll">Cancel all</button> <span id="dyMsg" role="status"></span>
     <div id="dailyTable" style="overflow-x:auto"></div>
     <p><b>Add / fix a day:</b> <input type="date" id="newDate"> <button id="btnNewDay">Add day</button></p>
     <p><b>Copy:</b> <span id="cpF"></span><br><select id="cpW" style="width:auto"></select> from <input type="date" id="cpA"> to <input type="date" id="cpB"> <button type="button" id="btnCopy">Copy</button> <span id="cpMsg" class="muted"></span></p>
@@ -419,7 +419,7 @@ async function saved(k) { // waits until the month's request is answered; true =
   while (sending.has(k)) await new Promise(r => setTimeout(r, 50));
   return state.months[k] === m && synced[k] === JSON.stringify(m);
 }
-addEventListener("beforeunload", e => { if (sending.size || changedWk().length) e.preventDefault(); }); // the browser asks before closing with unsaved edits
+addEventListener("beforeunload", e => { if (sending.size || changedWk().length || dirtyDays().length) e.preventDefault(); }); // the browser asks before closing with unsaved edits
 
 /* ---------- parsing ---------- */
 const NUM = /\d[\d,]*\.?\d*/g;
@@ -674,17 +674,33 @@ function weekIssues(k) {
   if (over.length) out.push(`These days are in more than one week: ${L(over)}. Their sales are counted in the first of those weeks.`);
   return out;
 }
-let weekEdit = null; // month whose Weeks table is open for editing
-const changedWk = () => [...document.querySelectorAll("#weekEd input")].filter(t => t.value !== t.defaultValue || t.validity.badInput);
-function leaveWeeks() { // false = the user wants to stay and save first
-  if (changedWk().length && !confirm("You changed the Weeks table but did not save it. Leave without saving?")) return false;
-  weekEdit = null; return true;
+let weekEdit = null, weekStale = false, weekBoth = 0; // month whose Weeks table is open; its saved values were replaced; boxes the other person changed too
+const changedIn = t => t.value !== t.defaultValue || t.validity.badInput;
+const changedWk = () => [...document.querySelectorAll("#weekEd input")].filter(changedIn);
+function keepTyped(old, now) { // after a redraw, puts typed boxes back unless the saved value behind them changed; returns how many did
+  const key = t => JSON.stringify(t.dataset), S = "[data-day], [data-wk], [data-wk2], [data-pw]", fresh = new Map([...now.querySelectorAll(S)].map(t => [key(t), t]));
+  let both = 0;
+  old.querySelectorAll(S).forEach(o => {
+    const t = fresh.get(key(o));
+    if (t && t.defaultValue === o.defaultValue) t.replaceWith(o); else if (changedIn(o)) both++;
+  });
+  return both;
+}
+function leaveEdits() { // false = the user wants to stay and save first
+  if ((changedWk().length || dirtyDays().length) && !confirm("You have changes in Records that are not saved. Leave without saving?")) return false;
+  if (weekEdit !== null || editDays.size) { weekEdit = null; editDays.clear(); renderRecords(); } // closes the boxes, so nothing asks again
+  return true;
 }
 function renderWeeks() {
   const el = document.getElementById("weekEd");
-  if (weekEdit !== current) weekEdit = null;
+  const sig = current && JSON.stringify(effRanges(current)), old = document.createElement("div");
+  if (weekEdit !== current || (weekStale && el.dataset.sig !== sig)) weekEdit = null;
   const ed = weekEdit !== null;
-  if (ed && el.querySelector("[data-wk2]")) return; // never redraw over numbers being typed
+  if (ed && el.querySelector("[data-wk2]")) {
+    if (!weekStale) return; // never redraw over numbers being typed
+    old.append(...el.childNodes);
+  }
+  weekStale = false; el.dataset.sig = sig;
   $("btnWkEdit").classList.toggle("hidden", ed || !current);
   ["btnWkSave", "btnWkCancel"].forEach(id => $(id).classList.toggle("hidden", !ed));
   $("weekBtns").classList.toggle("hidden", ed);
@@ -722,6 +738,7 @@ function renderWeeks() {
   el.innerHTML = t + "</table>" +
     (ed ? "" : `<p style="margin-top:10px"><select id="payName" style="width:200px"><option value="">Select employee</option>${(state.employees || []).filter(n => !c.emp.includes(n)).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("")}</select> <button id="payAdd">Add employee</button></p>`) +
     weekIssues(current).concat(othIssues(m, c)).map(w => `<div class="msg warn">${esc(w)}</div>`).join("");
+  weekBoth += keepTyped(old, el);
 }
 function ownWeeks() { // stores the weeks in use as this month's own list
   const m = state.months[current]; if (!m.autoRanges) m.autoRanges = (m.ranges || []).map(r => ({ a: r.a, b: r.b })); // keeps the original weeks for Reset
@@ -758,7 +775,7 @@ function compute(k) {
 
 /* ---------- views ---------- */
 function show(v) {
-  if (v !== "Records" && !leaveWeeks()) return;
+  if (v !== "Records" && !leaveEdits()) return;
   ["Paste", "Records", "Report", "Dash", "Docs", "Emp", "Cx", "CxR", "Pm"].forEach(n => document.getElementById("v" + n).classList.toggle("hidden", n !== v));
   [["Dash", "navDash"], ["Paste", "navPaste"], ["Records", "navRecords"], ["Report", "navReport"], ["Docs", "navDocs"], ["Emp", "navEmp"], ["Cx", "navCx"], ["CxR", "navCxR"], ["Pm", "navPm"]].forEach(([n, id]) => document.getElementById(id).classList.toggle("on", n === v));
   document.getElementById("pageTitle").textContent = { Dash: "Dashboard", Paste: "Add Sales", Records: "Records", Report: "Monthly Report", Docs: "Documents", Emp: "Setups", Cx: "Co-owner Expenses", CxR: "Co-owner Report", Pm: "Payments" }[v];
@@ -773,6 +790,7 @@ function show(v) {
   if (v === "Emp") { renderEmp(); renderTypes(); }
 }
 function changedByOther(k) { // the newest data is loaded: show it, then explain
+  if (k === weekEdit) weekStale = true;
   recFiles = null; refreshMonths();
   show(["Paste", "Records", "Report", "Dash", "Docs", "Emp", "Cx", "CxR", "Pm"].find(n => !$("v" + n).classList.contains("hidden")));
   const p = keyParts(k);
@@ -786,31 +804,54 @@ function refreshMonths() {
                               : "<option>(no records yet)</option>";
 }
 
-let editAll = false; const editDays = new Set(); // which daily rows are open for editing
-function renderRecords() {
+const editDays = new Set(); // which daily rows are open for editing
+let daySaving = null, dayBoth = 0; // the month being saved from the daily table; boxes the other person changed too
+const dayBox = d => $("dailyTable").querySelector(`[data-exbox="${d}"]`);
+const dayInputs = d => [...$("dailyTable").querySelectorAll(`[data-day="${d}"]`)];
+const exChanged = b => JSON.stringify(readExRows(b)) !== b.dataset.base;
+const dirtyDays = () => [...editDays].filter(d => dayBox(d) && (dayInputs(d).some(changedIn) || exChanged(dayBox(d))));
+function keepDays(old) { // the same for the open daily rows and their expense rows; a closed row is dropped
+  old.querySelectorAll("[data-day]").forEach(o => { if (!editDays.has(o.dataset.day)) o.remove(); });
+  dayBoth += keepTyped(old, $("dailyTable"));
+  old.querySelectorAll("[data-exbox]").forEach(o => {
+    const b = dayBox(o.dataset.exbox); if (!b) return;
+    if (b.dataset.base === o.dataset.base) b.replaceWith(o); else if (exChanged(o)) dayBoth++;
+  });
+}
+function renderDaily(h, bg) {
+  const box = $("dailyTable"), m = state.months[current], same = box.dataset.ym === current;
+  if (same && editDays.size && (daySaving === m || (bg && document.activeElement.matches("input, select") && box.contains(document.activeElement)))) return; // someone is typing here
+  const old = document.createElement("div"); if (same) old.append(...box.childNodes);
+  box.dataset.ym = current; box.innerHTML = h;
+  box.querySelectorAll("[data-exbox]").forEach(b => { setExRows(exOf(m.days[b.dataset.exbox]), b); b.dataset.base = JSON.stringify(readExRows(b)); });
+  keepDays(old);
+}
+function renderRecords(bg) { // bg = not asked for by the user (files finished loading)
   const box = document.getElementById("dailyTable");
   if (!current) { box.innerHTML = "<p class='muted'>No records yet. Paste your notes first.</p>"; renderWeeks(); document.getElementById("dayWarn").innerHTML=""; return; }
   const m = state.months[current], c = compute(current), p = keyParts(current);
   document.getElementById("recTitle").textContent = `${MONFULL[p.mo]} ${p.y}`;
+  if (box.dataset.ym !== current) editDays.clear();
   let h = `<table><tr><th>Date</th><th>Week</th><th class='n'>Cash</th><th class='n'>GCash</th><th class='n'>Bank</th><th class='n'>Total</th>${CATS.map(([, t]) => `<th class='n'>${esc(t)}</th>`).join("")}<th class='n'>Total out</th><th>Expense rows</th><th>Files</th><th></th></tr>`;
   const exText = r => exOf(r).map(x => `${fmt(x.v)} ${catName(x.t)}${x.e ? " - " + x.e : ""} (${x.a}, ${x.s || "no source"}${x.n ? ", " + x.n : ""})`).join("; ");
+  const sv = d => `<button type="button" class="primary" data-dsave="${d}">Save</button> <button type="button" data-dcancel="${d}">Cancel</button>`;
   c.dayNums.forEach(d => {
-    const r = m.days[d], rc = catsOf(r), ed = editAll || editDays.has(String(d)), iso = `${p.y}-${String(p.mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-    h += `<tr><td>${ed ? `<input type="date" data-mv="${d}" value="${iso}" style="width:140px">` : iso}</td><td>${weekOf(current, d) + 1}</td>` +
-      ["cash", "gcash", "bank"].map(f => ed ? `<td><input type="number" data-day="${d}" data-f="${f}" value="${r[f]}"></td>` : `<td class="n">${fmt(r[f])}</td>`).join("") +
+    const r = m.days[d], rc = catsOf(r), ed = editDays.has(String(d)), iso = `${p.y}-${String(p.mo + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    h += `<tr><td>${ed ? `<input type="date" data-day="${d}" data-f="date" value="${iso}" style="width:140px">` : iso}</td><td>${weekOf(current, d) + 1}</td>` +
+      ["cash", "gcash", "bank"].map(f => ed ? `<td><input type="number" step="any" data-day="${d}" data-f="${f}" value="${r[f]}"></td>` : `<td class="n">${fmt(r[f])}</td>`).join("") +
       `<td class="n">${fmt(r.cash + r.gcash + r.bank)}</td>` +
       CATS.map(([k]) => `<td class="n">${fmt(rc[k])}</td>`).join("") +
       `<td class="n">${fmt(r.exp + rc.salary)}</td>` +
       `<td style="min-width:220px">${esc(exText(r))}</td>` +
       `<td style="min-width:260px"><div class="files">${(recFiles && recFiles[d] || []).length ? `<button type="button" data-rfshow="${d}">Show files (${recFiles[d].length})</button>` : ""}<button type="button" data-rfadd="${d}">Add files</button></div></td>` +
-      `<td><button type="button" data-edit="${d}">${editDays.has(String(d)) ? "Done" : "Edit"}</button> <button class="danger" data-del="${d}">x</button></td></tr>`;
+      `<td style="white-space:nowrap">${ed ? sv(d) : `<button type="button" data-edit="${d}">Edit</button> <button class="danger" data-del="${d}">x</button>`}</td></tr>`;
     if (ed) h += `<tr><td colspan="${CATS.length + 10}"><div style="max-width:900px">${EX_HEAD}<div data-exbox="${d}"></div>` +
-      `<p style="margin:4px 0 8px"><button type="button" data-exadd="${d}">Add expense row</button> <button type="button" class="primary" data-exsave="${d}">Save expenses</button></p></div></td></tr>`;
+      `<p style="margin:4px 0 8px"><button type="button" data-exadd="${d}">Add expense row</button> ${sv(d)}</p></div></td></tr>`;
   });
-  document.getElementById("btnEditAll").textContent = editAll ? "Done editing" : "Edit all";
+  $("btnEditAll").classList.toggle("hidden", editDays.size >= c.dayNums.length);
+  ["btnDaySaveAll", "btnDayCancelAll"].forEach(id => $(id).classList.toggle("hidden", editDays.size < 2));
   h += `<tr class="tot"><td colspan="2">TOTAL</td><td class="n">${fmt(c.tot.cash)}</td><td class="n">${fmt(c.tot.gcash)}</td><td class="n">${fmt(c.tot.bank)}</td><td class="n">${fmt(c.tot.sales)}</td>${CATS.map(([k]) => `<td class="n">${fmt(sum(c.dayNums.map(d => catsOf(m.days[d])[k])))}</td>`).join("")}<td class="n">${fmt(c.tot.exp + c.tot.sal)}</td><td colspan="3"></td></tr></table>`;
-  box.innerHTML = h;
-  box.querySelectorAll("[data-exbox]").forEach(b => setExRows(exOf(m.days[b.dataset.exbox]), b));
+  renderDaily(h, bg);
   if (!recFiles || recKey !== current) { recFiles = null; loadRecFiles(current); }
   renderWeeks();
   const day = v => { const t = new Date(p.y, p.mo, v); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`; };
@@ -1160,7 +1201,7 @@ document.getElementById("btnSumTpl").onclick = () => {
 };
 document.getElementById("monthSel").onchange = e => {
   justAdded = [];
-  if (!leaveWeeks()) { e.target.value = current; return; }
+  if (!leaveEdits()) { e.target.value = current; return; }
   current = e.target.value; recFiles = null;
   if (!document.getElementById("vPaste").classList.contains("hidden")) renderSide();
   if (!document.getElementById("vRecords").classList.contains("hidden")) renderRecords();
@@ -1353,7 +1394,7 @@ async function loadRecFiles(k) {
     for (const x of state.months[k].abonos || []) recFiles["abo-" + x.id] = (await (await api("GET", "/api/files/abo-" + x.id)).json()).files;
     for (let i = 1; i <= effRanges(k).length; i++) recFiles[`wk-${k}-${i}`] = (await (await api("GET", `/api/files/wk-${k}-${i}`)).json()).files;
   } catch (e) { recFiles = {}; recKey = k; }
-  if (current === k) renderRecords();
+  if (current === k) renderRecords(true);
 }
 const rm = document.createElement("dialog");
 rm.id = "recModal";
@@ -1733,48 +1774,67 @@ $("vPm").addEventListener("click", async e => {
   }
 });
 
-document.getElementById("dailyTable").addEventListener("change", async e => {
-  const t = e.target;
-  if (t.dataset.mv) { // wrong date: move the whole day (and its files) to the new date
-    const old = t.dataset.mv, p = keyParts(current), from = `${p.y}-${String(p.mo + 1).padStart(2, "0")}-${String(old).padStart(2, "0")}`, v = t.value;
-    if (!v || v === from) { renderRecords(); return; }
-    const [y, mo, d] = v.split("-").map(Number), k = keyOf(y, mo - 1), tm = state.months[k];
-    if (tm && tm.days[d]) { alert("That date already has a record. Delete it first, or pick another date."); renderRecords(); return; }
-    if (k !== current && !leaveWeeks()) { renderRecords(); return; }
-    // the day is stored on its new date first and removed from the old one last, so a refused save can never lose it
-    const src = current, m = tm || (state.months[k] = { days: {}, ranges: [], payroll: [] });
-    const undo = () => { if (state.months[k] === m) { if (tm) delete m.days[d]; else delete state.months[k]; } refreshMonths(); renderRecords(); };
-    m.days[d] = state.months[src].days[old]; t.disabled = true; save();
-    if (!(await saved(k))) { undo(); return; }
-    try { await api("POST", `/api/files-move/${from}/${v}`); } catch (x) { undo(); save(); alert("Could not move the day's files. Nothing was changed."); return; }
-    if (state.months[src]) delete state.months[src].days[old];
-    current = k; recFiles = null; editDays.clear(); save(); refreshMonths(); renderRecords();
-    if (!(await saved(src)) && state.months[src] && state.months[src].days[old]) alert(`The day is now on both ${from} and ${v}. Please delete the one on ${from} in Records, or it is counted twice.`);
+const isoDay = (k, d) => `${k}-${String(d).padStart(2, "0")}`;
+async function moveDay(src, old, v) { // wrong date: moves the whole day (and its files) to the new date
+  // the day is stored on its new date first and removed from the old one last, so a refused save can never lose it
+  const from = isoDay(src, old), k = v.slice(0, 7), d = +v.slice(8), tm = state.months[k], m = tm || (state.months[k] = { days: {}, ranges: [], payroll: [] });
+  const undo = () => { if (state.months[k] === m) { if (tm) delete m.days[d]; else delete state.months[k]; } };
+  m.days[d] = state.months[src].days[old]; save();
+  if (!(await saved(k))) { undo(); return false; }
+  try { await api("POST", `/api/files-move/${from}/${v}`); } catch (x) { undo(); save(); alert(`Could not move the files of ${from}. The day stays on that date.`); return false; }
+  if (state.months[src]) delete state.months[src].days[old];
+  recFiles = null; save();
+  if (!(await saved(src)) && state.months[src] && state.months[src].days[old]) alert(`The day is now on both ${from} and ${v}. Please delete the one on ${from} in Records, or it is counted twice.`);
+  return true;
+}
+async function saveDays(ds) { // stores every change in the given open rows at once
+  const k = current, m = state.months[k], rows = dirtyDays().filter(d => ds.includes(d)), moves = [], next = {}, old = {};
+  for (const d of rows) {
+    const bad = t => alert(`${isoDay(k, d)}: ${t}`), ts = dayInputs(d).filter(changedIn), ex = readExRows(dayBox(d)), r = structuredClone(m.days[d]);
+    if (ts.some(t => t.validity.badInput)) return bad("a number or date is not complete. Please fix it, then press Save.");
+    for (const t of ts) {
+      if (t.dataset.f !== "date") { r[t.dataset.f] = +t.value; delete r.groomPay; delete r.boardPay; r.total = null; continue; } // the Grooming/Boarding split no longer matches
+      if (!t.value) return bad("please pick a date.");
+      const tm = state.months[t.value.slice(0, 7)];
+      if ((tm && tm.days[+t.value.slice(8)]) || moves.some(x => x[1] === t.value)) return bad("the new date already has a record. Delete it first, or pick another date.");
+      moves.push([d, t.value]);
+    }
+    if (exChanged(dayBox(d))) {
+      if (ex.some(x => x.v < 0)) return bad("amounts cannot be negative.");
+      if (ex.some(x => x.t === "salary" && !x.e)) return bad("please pick the employee for each Salary row.");
+      setEx(r, ex); r.total = null;
+    }
+    next[d] = r; old[d] = m.days[d];
+  }
+  const lock = on => document.querySelectorAll("#dailyTable input, #dailyTable select, #dailyTable button, #btnEditAll, #btnDaySaveAll, #btnDayCancelAll").forEach(x => { x.disabled = on; });
+  Object.assign(m.days, next); daySaving = m; dayBoth = 0; lock(true); $("dyMsg").textContent = "Saving...";
+  save();
+  const ok = await saved(k); let moved = 0;
+  if (ok) for (const [d, v] of moves) if (await moveDay(k, d, v)) moved++;
+  daySaving = null; lock(false);
+  if (!ok) {
+    if (state.months[k] === m) Object.assign(m.days, old); // the boxes keep what was typed
+    $("dyMsg").textContent = "Not saved. Your numbers are still here: check them, then press Save again." + (state.months[k] !== m && dayBoth ? ` Boxes the other person also changed: ${dayBoth}. Those show their numbers, not yours.` : "");
     return;
   }
-  const d = t.dataset.day; if (!d) return;
-  const r = state.months[current].days[d], f = t.dataset.f;
-  r[f] = parseFloat(t.value) || 0;
-  delete r.groomPay; delete r.boardPay; // the Grooming/Boarding split no longer matches
-  r.total = null; save(); renderRecords();
-});
+  ds.forEach(d => editDays.delete(d)); refreshMonths(); renderRecords();
+  $("dyMsg").textContent = moved < moves.length ? "Saved, but not every date was changed. Please check." : moved ? `Saved. Moved to ${moves.map(x => x[1]).join(", ")}.` : "Saved.";
+}
 document.getElementById("dailyTable").addEventListener("click", async e => {
   const t = e.target.dataset;
   if (t.rfadd) { openRecModal(t.rfadd); return; }
   if (t.rfshow) { showFiles(t.rfshow); return; }
-  if (t.edit) { editDays.has(t.edit) ? editDays.delete(t.edit) : editDays.add(t.edit); renderRecords(); return; }
+  if (t.edit) { editDays.add(t.edit); $("dyMsg").textContent = ""; renderRecords(); return; }
+  if (t.dcancel) { editDays.delete(t.dcancel); $("dyMsg").textContent = ""; renderRecords(); return; }
+  if (t.dsave) { saveDays([t.dsave]); return; }
   if (t.xdel) { e.target.parentElement.remove(); return; }
   if (t.exadd) { exRow(undefined, $("dailyTable").querySelector(`[data-exbox="${t.exadd}"]`)); return; }
-  if (t.exsave) {
-    const ex = readExRows($("dailyTable").querySelector(`[data-exbox="${t.exsave}"]`));
-    if (ex.some(x => x.v < 0)) { alert("Amounts cannot be negative."); return; }
-    if (ex.some(x => x.t === "salary" && !x.e)) { alert("Please pick the employee for each Salary row."); return; }
-    const r = state.months[current].days[t.exsave]; setEx(r, ex); r.total = null; save(); renderRecords(); return;
-  }
   const d = e.target.dataset.del;
   if (d && confirm("Delete this day?")) { delete state.months[current].days[d]; editDays.delete(d); save(); renderRecords(); }
 });
-document.getElementById("btnEditAll").addEventListener("click", () => { editAll = !editAll; editDays.clear(); renderRecords(); });
+$("btnEditAll").onclick = () => { if (!current) return; Object.keys(state.months[current].days).forEach(d => editDays.add(d)); $("dyMsg").textContent = ""; renderRecords(); };
+$("btnDaySaveAll").onclick = () => saveDays([...editDays]);
+$("btnDayCancelAll").onclick = () => { editDays.clear(); $("dyMsg").textContent = ""; renderRecords(); };
 // Copy chosen columns for a date range: a header line, one "Mon D<tab>amounts" line per saved day, then a Total line (pastes into Excel or a chat)
 let CP_F = [];
 function renderCopyFields() { // rebuilt when the expense types change; ticked boxes stay ticked
@@ -1818,7 +1878,6 @@ $("btnWkSave").onclick = async () => {
   if (dates.some(t => { const i = +t.dataset.wk, r = rs[i]; return t.value < t.min || t.value > t.max || r.a > r.b || (i && rs[i - 1].b >= r.a) || (rs[i + 1] && rs[i + 1].a <= r.b); })) {
     alert("Those dates cannot be used: a date is in another week, or a week would end before it starts."); return;
   }
-  const weeks0 = JSON.stringify(effRanges(k)), typed = ts.map(t => [JSON.stringify(t.dataset), t.value, t.defaultValue]);
   const F = ["wk", "payroll", "ranges", "autoRanges"], old = JSON.parse(JSON.stringify(F.map(f => m[f] || null)));
   if (dates.length) ownWeeks().ranges = rs;
   for (const t of ts) {
@@ -1833,20 +1892,13 @@ $("btnWkSave").onclick = async () => {
     }
   }
   const lock = on => document.querySelectorAll("#weekEd input, #btnWkSave, #btnWkCancel").forEach(x => { x.disabled = on; });
-  lock(true); $("wkMsg").textContent = "Saving...";
+  weekBoth = 0; lock(true); $("wkMsg").textContent = "Saving...";
   save();
   const ok = await saved(k);
   lock(false); $("wkMsg").textContent = ok ? "Saved." : "Not saved. Your numbers are still here: press Save to try again.";
-  if (!ok && state.months[k] !== m) { // someone else changed the month: put the typed numbers over the newest ones, except where both changed the same box
-    weekEdit = null; renderWeeks();
-    if (!state.months[k] || current !== k || JSON.stringify(effRanges(k)) !== weeks0) { $("wkMsg").textContent = "Not saved. The weeks were changed by someone else: please type your numbers again."; return; }
-    weekEdit = k; renderWeeks();
-    let both = 0;
-    for (const [key, v, was] of typed) {
-      const t = [...document.querySelectorAll("#weekEd input")].find(x => JSON.stringify(x.dataset) === key);
-      if (t && t.defaultValue === was) t.value = v; else both++;
-    }
-    $("wkMsg").textContent = "Not saved yet. Your numbers are still here: check them, then press Save." + (both ? ` Boxes the other person also changed: ${both}. Those show their number, not yours.` : "");
+  if (!ok && state.months[k] !== m) { // someone else changed the month: renderWeeks() kept the typed boxes
+    $("wkMsg").textContent = weekEdit === null ? "Not saved. The weeks were changed by someone else: please type your numbers again."
+      : "Not saved yet. Your numbers are still here: check them, then press Save." + (weekBoth ? ` Boxes the other person also changed: ${weekBoth}. Those show their number, not yours.` : "");
     return;
   }
   if (!ok) { F.forEach((f, i) => { if (old[i]) m[f] = old[i]; else delete m[f]; }); return; } // the boxes keep what was typed
@@ -1953,7 +2005,7 @@ document.getElementById("btnResetWeeks").onclick = () => {
 document.getElementById("btnNewDay").onclick = () => {
   const v = document.getElementById("newDate").value; if (!v) return;
   const [y, mo, d] = v.split("-").map(Number), k = keyOf(y, mo - 1);
-  if (k !== current && !leaveWeeks()) return;
+  if (k !== current && !leaveEdits()) return;
   const m = state.months[k] || (state.months[k] = { days: {}, ranges: [], payroll: [] });
   if (!m.days[d]) m.days[d] = { cash: 0, gcash: 0, bank: 0, exp: 0, note: "", total: null };
   current = k; save(); refreshMonths(); renderRecords();
@@ -1970,7 +2022,7 @@ document.getElementById("btnImport").onclick = () => document.getElementById("fi
 document.getElementById("fileIn").onchange = e => {
   const f = e.target.files[0]; if (!f) return;
   const rd = new FileReader();
-  rd.onload = () => { try { const s = JSON.parse(rd.result); if (!s.months) throw 0; weekEdit = null; state = s; save(); current = null; refreshMonths(); show("Records"); } catch (x) { alert("That file is not a Maligaya backup."); } };
+  rd.onload = () => { try { const s = JSON.parse(rd.result); if (!s.months) throw 0; weekEdit = null; editDays.clear(); state = s; save(); current = null; refreshMonths(); show("Records"); } catch (x) { alert("That file is not a Maligaya backup."); } };
   rd.readAsText(f);
 };
 
