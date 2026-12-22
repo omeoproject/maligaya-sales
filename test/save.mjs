@@ -6,14 +6,21 @@ const tick = () => new Promise(r => setTimeout(r));
 
 // A pretend server: each request waits until the test answers it, so the answers can come in any order.
 function app() {
-  const state = { months: {} }, server = {}, waiting = [], alerts = [];
+  const state = { months: {} }, server = {}, revs = {}, waiting = [], alerts = [], others = [];
   const fetch = (url, { method, body }) => new Promise((ok, no) => waiting.push(async good => {
+    // good: true = answered, false = never arrived, "lost" = stored but the answer got lost
+    const u = new URL(url, "http://x"), k = u.pathname.split("/").pop(), from = (u.searchParams.get("from") || "").split(",");
     if (!good) no(new Error("offline"));
-    else { if (method === "PUT") server[url.split("/").pop()] = body; else delete server[url.split("/").pop()]; ok({ ok: true, status: 200 }); }
+    else if (method === "GET") ok({ ok: true, json: async () => ({ months: Object.fromEntries(Object.entries(server).map(([k, v]) => [k, JSON.parse(v)])), revs: { ...revs } }) });
+    else if (!from.includes(revs[k] || "")) ok({ ok: false, status: 409 });
+    else {
+      if (method === "PUT") { server[k] = body; revs[k] = u.searchParams.get("rev"); } else { delete server[k]; delete revs[k]; }
+      good === "lost" ? no(new Error("lost")) : ok({ ok: true, status: 200 });
+    }
     await tick();
   }));
-  const { save, saved } = new Function("state", "fetch", "alert", "location", "addEventListener", src + "; return { save, saved };")(state, fetch, m => alerts.push(m), {}, () => {});
-  return { state, server, waiting, alerts, saved, edit: (k, v) => { if (v === null) delete state.months[k]; else state.months[k] = { v }; save(); } };
+  const { save, saved } = new Function("state", "fetch", "alert", "location", "addEventListener", "changedByOther", src + "; return { save, saved };")(state, fetch, m => alerts.push(m), {}, () => {}, k => others.push(k));
+  return { state, server, revs, others, waiting, alerts, saved, edit: (k, v) => { if (v === null) delete state.months[k]; else state.months[k] = { v }; save(); } };
 }
 const val = (a, k) => a.server[k] && JSON.parse(a.server[k]).v;
 
@@ -54,4 +61,23 @@ for (const good of [true, false]) { // "Saved." is only shown when the server an
   await a.waiting.pop()(good);
   assert.equal(await s, good);
 }
-console.log("saving: order, delete and failure OK");
+for (const v of [2, null]) { // someone else saved meanwhile: this page's save or delete is refused and the newest data is loaded
+  const a = app();
+  a.edit("2026-11", 1); await a.waiting.pop()(true);
+  a.server["2026-11"] = '{"v":9}'; a.revs["2026-11"] = "other";
+  a.edit("2026-11", v); const s = a.saved("2026-11");
+  await a.waiting.pop()(true); await a.waiting.pop()(true);
+  assert.equal(val(a, "2026-11"), 9, "the other person's save is kept");
+  assert.deepEqual([a.state.months["2026-11"].v, a.others.length, a.alerts.length], [9, 1, 0]);
+  if (v) assert.equal(await s, false, "never reported as saved");
+  a.edit("2026-11", 3); await a.waiting.pop()(true);
+  assert.equal(val(a, "2026-11"), 3, "saving again works");
+}
+for (const v of [2, null]) { // the server saved it but the answer got lost: trying again is not mistaken for someone else's change
+  const a = app();
+  a.edit("2026-11", 1); await a.waiting.pop()(true);
+  a.edit("2026-11", v); await a.waiting.pop()("lost");
+  a.edit("2026-11", 3); await a.waiting.pop()(true);
+  assert.deepEqual([val(a, "2026-11"), a.others.length], [3, 0]);
+}
+console.log("saving: order, delete, failure and two people OK");

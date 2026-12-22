@@ -375,10 +375,11 @@ let recFiles = null, recKey = null; // day number -> saved files, for the month 
 
 /* ---------- storage ---------- */
 let synced = {}; // month -> JSON last stored on the server, null = unknown after a failed request
+let revs = {}; // month -> versions the server may have if nobody else changed it ("" = no such month)
 async function api(method, url, body) {
   const r = await fetch(url, { method, body, headers: { "Content-Type": "application/json" } });
   if (r.status === 401) { sending.clear(); location.reload(); throw 0; } // signed out: no "leave page?" question
-  if (!r.ok) throw 0;
+  if (!r.ok) throw r.status;
   return r;
 }
 const sending = new Set(); // months with a request on the way
@@ -390,10 +391,14 @@ async function sendMonth(k) { // one request at a time per month, so an older sa
   const now = () => state.months[k] && JSON.stringify(state.months[k]); // undefined = month deleted
   sending.add(k);
   for (let j = now(); synced[k] !== j; j = now()) {
+    const from = revs[k] || [""], rev = j ? crypto.randomUUID().slice(0, 8) : "";
     try {
-      await api(j ? "PUT" : "DELETE", "/api/months/" + k, j);
+      await api(j ? "PUT" : "DELETE", `/api/months/${k}?from=${from.join()}&rev=${rev}`, j);
+      revs[k] = [rev];
       if (j) synced[k] = j; else delete synced[k];
     } catch (e) {
+      if (e === 409 && await loadNewest(k)) { sending.delete(k); changedByOther(k); return; }
+      revs[k] = [...from, rev]; // the answer may have been lost after the server saved it
       synced[k] = null; // the server's copy is unknown now, so the next save sends this month again
       if (now() !== j) continue; // a newer edit is waiting: send that one
       sending.delete(k);
@@ -403,9 +408,16 @@ async function sendMonth(k) { // one request at a time per month, so an older sa
   }
   sending.delete(k);
 }
-async function saved(k) { // waits until the month's request is answered; true = the server has the newest data
+async function loadNewest(k) { // replaces this page's copy of the month with the server's
+  let s; try { s = await (await api("GET", "/api/state")).json(); } catch (e) { return false; }
+  if (s.months[k]) { state.months[k] = s.months[k]; synced[k] = JSON.stringify(s.months[k]); revs[k] = [s.revs[k]]; }
+  else { delete state.months[k]; delete synced[k]; revs[k] = [""]; }
+  return true;
+}
+async function saved(k) { // waits until the month's request is answered; true = the server has this page's data
+  const m = state.months[k]; // replaced when the save was refused because someone else changed the month
   while (sending.has(k)) await new Promise(r => setTimeout(r, 50));
-  return synced[k] === JSON.stringify(state.months[k]);
+  return state.months[k] === m && synced[k] === JSON.stringify(m);
 }
 addEventListener("beforeunload", e => { if (sending.size || changedWk().length) e.preventDefault(); }); // the browser asks before closing with unsaved edits
 
@@ -564,7 +576,7 @@ function renderSide() {
   el.innerHTML = h;
 }
 
-function addToRecords(text) {
+async function addToRecords(text) {
   const p = parseNotes(text);
   if (!p.days.length) return { ok: false, msg: "No 'Date: ...' entries were found. Check that the text was copied completely." };
   const warns = [];
@@ -587,6 +599,7 @@ function addToRecords(text) {
   if (p.ranges.length) { fm.ranges = p.ranges; fm.autoRanges = p.ranges; }
   if (p.payroll.length) fm.payroll = p.payroll;
   save(); current = firstKey; refreshMonths();
+  for (const k of touched) if (!(await saved(k))) return { ok: false, msg: "Not everything was saved. Please check Records, then add the notes again." };
   justAdded = p.days.map(r => keyOf(r.y, r.mo) + "-" + r.d); renderSide();
   let msg = `Added ${added} day(s) to ${MONFULL[first.mo]} ${first.y}.` +
     (p.payroll.length ? ` Salary for ${p.payroll.length} week(s) saved.` : " No salary section found.") ;
@@ -758,6 +771,12 @@ function show(v) {
   if (v === "Report") renderReport();
   if (v === "Dash") renderDash();
   if (v === "Emp") { renderEmp(); renderTypes(); }
+}
+function changedByOther(k) { // the newest data is loaded: show it, then explain
+  recFiles = null; refreshMonths();
+  show(["Paste", "Records", "Report", "Dash", "Docs", "Emp", "Cx", "CxR", "Pm"].find(n => !$("v" + n).classList.contains("hidden")));
+  const p = keyParts(k);
+  alert(`${MONFULL[p.mo]} ${p.y} was changed by someone else (or in another tab) after you opened it. Your last change was NOT saved, so theirs is not lost. The newest numbers are now shown. Please check them and enter your change again.`);
 }
 function refreshMonths() {
   const sel = document.getElementById("monthSel");
@@ -1189,8 +1208,9 @@ function checkAll() { // the old paste flow: check, then save every day, week an
   document.getElementById("btnConfirm").onclick = confirmAdd;
   box.scrollIntoView({ behavior: "smooth", block: "center" });
 };
-function confirmAdd() {
-  const r = addToRecords(document.getElementById("notes").value);
+async function confirmAdd() {
+  $("btnConfirm").disabled = true;
+  const r = await addToRecords(document.getElementById("notes").value);
   const box = document.getElementById("pasteMsg");
   if (!r.ok) { box.innerHTML = `<div class="msg warn">${esc(r.msg)}</div>`; return; }
   box.innerHTML = `<div class="msg ok">${esc(r.msg)}</div>` + r.warns.map(w => `<div class="msg warn">${esc(w)}</div>`).join("") +
@@ -1238,7 +1258,7 @@ document.getElementById("side").onclick = e => {
   $("fDate").value = `${q.y}-${String(q.mo + 1).padStart(2, "0")}-${String(tr.dataset.d).padStart(2, "0")}`;
   $("fDate").onchange(); window.scrollTo({ top: 0, behavior: "smooth" });
 };
-$("btnDay").onclick = () => {
+$("btnDay").onclick = async () => {
   const box = $("dayMsg"), bad = t => { box.innerHTML = `<div class="msg warn">${esc(t)}</div>`; box.scrollIntoView({ behavior: "smooth", block: "center" }); };
   if (!$("fDate").value) return bad("Please pick a date.");
   const n = id => parseFloat($(id).value) || 0, groomPay = PAY.map(f => n("g" + f)), boardPay = PAY.map(f => n("b" + f));
@@ -1255,10 +1275,13 @@ $("btnDay").onclick = () => {
   m.days[t.d] = { cash, gcash, bank, total: null, groomPay, boardPay }; setEx(m.days[t.d], ex);
   if ($("fNGroom").value) m.days[t.d].groom = n("fNGroom");
   if ($("fNBoard").value) m.days[t.d].board = n("fNBoard");
+  const day = $("fDate").value, r = m.days[t.d];
   save(); current = t.k; refreshMonths();
-  uploadPending();
+  $("btnDay").disabled = true; const ok = await saved(t.k); $("btnDay").disabled = false;
+  if (!ok) return bad("This day was not saved. Your numbers are still in the form: check them, then press Save this day again.");
+  uploadPending(day);
   justAdded = [t.k + "-" + t.d]; renderSide();
-  box.innerHTML = `<div class="msg ok">Saved ${MON[t.mo]} ${t.d}: sales ${fmt(cash + gcash + bank)}, expenses ${fmt(m.days[t.d].exp)}, salary ${fmt(m.days[t.d].cats.salary)}.</div>` +
+  box.innerHTML = `<div class="msg ok">Saved ${MON[t.mo]} ${t.d}: sales ${fmt(cash + gcash + bank)}, expenses ${fmt(r.exp)}, salary ${fmt(r.cats.salary)}.</div>` +
     `<p><button onclick="show('Dash')">Open Dashboard</button> <button onclick="show('Records')">Check it in Records</button> <button onclick="show('Report')">Open Monthly Report</button></p>`;
   box.scrollIntoView({ behavior: "smooth", block: "center" });
 };
@@ -1300,8 +1323,8 @@ async function uploadOne(day, f) {
   for (let p = 0; p * PART < data.length; p++)
     await api("PUT", `/api/files/${day}/${id}/${p}?name=${encodeURIComponent(f.name || "pasted-image.png")}&type=${encodeURIComponent(f.type)}&kind=${f.kind || "income"}`, data.slice(p * PART, (p + 1) * PART));
 }
-async function uploadPending() {
-  const day = $("fDate").value, files = pending; pending = []; fileWarn = "";
+async function uploadPending(day) {
+  const files = pending; pending = []; fileWarn = "";
   try { for (const f of files) await uploadOne(day, f); }
   catch (e) { alert("The day was saved, but a file could not be uploaded. Add the file again."); }
   $("fileList").innerHTML = ""; recFiles = null; if (current) renderRecords(); // saved files show again when the day is reopened
@@ -1718,10 +1741,15 @@ document.getElementById("dailyTable").addEventListener("change", async e => {
     const [y, mo, d] = v.split("-").map(Number), k = keyOf(y, mo - 1), tm = state.months[k];
     if (tm && tm.days[d]) { alert("That date already has a record. Delete it first, or pick another date."); renderRecords(); return; }
     if (k !== current && !leaveWeeks()) { renderRecords(); return; }
-    try { await api("POST", `/api/files-move/${from}/${v}`); } catch (x) { alert("Could not move the day's files. Nothing was changed."); renderRecords(); return; }
-    const m = tm || (state.months[k] = { days: {}, ranges: [], payroll: [] });
-    m.days[d] = state.months[current].days[old]; delete state.months[current].days[old];
+    // the day is stored on its new date first and removed from the old one last, so a refused save can never lose it
+    const src = current, m = tm || (state.months[k] = { days: {}, ranges: [], payroll: [] });
+    const undo = () => { if (state.months[k] === m) { if (tm) delete m.days[d]; else delete state.months[k]; } refreshMonths(); renderRecords(); };
+    m.days[d] = state.months[src].days[old]; t.disabled = true; save();
+    if (!(await saved(k))) { undo(); return; }
+    try { await api("POST", `/api/files-move/${from}/${v}`); } catch (x) { undo(); save(); alert("Could not move the day's files. Nothing was changed."); return; }
+    if (state.months[src]) delete state.months[src].days[old];
     current = k; recFiles = null; editDays.clear(); save(); refreshMonths(); renderRecords();
+    if (!(await saved(src)) && state.months[src] && state.months[src].days[old]) alert(`The day is now on both ${from} and ${v}. Please delete the one on ${from} in Records, or it is counted twice.`);
     return;
   }
   const d = t.dataset.day; if (!d) return;
@@ -1790,6 +1818,7 @@ $("btnWkSave").onclick = async () => {
   if (dates.some(t => { const i = +t.dataset.wk, r = rs[i]; return t.value < t.min || t.value > t.max || r.a > r.b || (i && rs[i - 1].b >= r.a) || (rs[i + 1] && rs[i + 1].a <= r.b); })) {
     alert("Those dates cannot be used: a date is in another week, or a week would end before it starts."); return;
   }
+  const weeks0 = JSON.stringify(effRanges(k)), typed = ts.map(t => [JSON.stringify(t.dataset), t.value, t.defaultValue]);
   const F = ["wk", "payroll", "ranges", "autoRanges"], old = JSON.parse(JSON.stringify(F.map(f => m[f] || null)));
   if (dates.length) ownWeeks().ranges = rs;
   for (const t of ts) {
@@ -1808,6 +1837,18 @@ $("btnWkSave").onclick = async () => {
   save();
   const ok = await saved(k);
   lock(false); $("wkMsg").textContent = ok ? "Saved." : "Not saved. Your numbers are still here: press Save to try again.";
+  if (!ok && state.months[k] !== m) { // someone else changed the month: put the typed numbers over the newest ones, except where both changed the same box
+    weekEdit = null; renderWeeks();
+    if (!state.months[k] || current !== k || JSON.stringify(effRanges(k)) !== weeks0) { $("wkMsg").textContent = "Not saved. The weeks were changed by someone else: please type your numbers again."; return; }
+    weekEdit = k; renderWeeks();
+    let both = 0;
+    for (const [key, v, was] of typed) {
+      const t = [...document.querySelectorAll("#weekEd input")].find(x => JSON.stringify(x.dataset) === key);
+      if (t && t.defaultValue === was) t.value = v; else both++;
+    }
+    $("wkMsg").textContent = "Not saved yet. Your numbers are still here: check them, then press Save." + (both ? ` Boxes the other person also changed: ${both}. Those show their number, not yours.` : "");
+    return;
+  }
   if (!ok) { F.forEach((f, i) => { if (old[i]) m[f] = old[i]; else delete m[f]; }); return; } // the boxes keep what was typed
   weekEdit = null; renderRecords();
 };
@@ -1848,9 +1889,10 @@ document.getElementById("abTable").addEventListener("click", async e => {
   if (t.rfadd) { openRecModal(t.rfadd); return; }
   if (t.rfshow) { showFiles(t.rfshow); return; }
   if (t.abdel !== undefined && confirm("Delete this owner contribution and its files?")) {
-    const [x] = state.months[current].abonos.splice(t.abdel, 1);
+    const [x] = state.months[current].abonos.splice(t.abdel, 1), k = current;
+    save(); if (!(await saved(k))) { renderRecords(); return; }
     try { for (const f of (recFiles && recFiles["abo-" + x.id]) || []) await api("DELETE", "/api/file/" + f.id); } catch (err) { /* orphan files are harmless */ }
-    save(); recFiles = null; renderRecords();
+    recFiles = null; renderRecords();
   }
 });
 document.getElementById("shForm").addEventListener("click", e => {
@@ -1880,9 +1922,10 @@ document.getElementById("shTable").addEventListener("click", async e => {
   }
   if (t.rfdel) { if (confirm("Delete this file?")) { try { await api("DELETE", "/api/file/" + t.rfdel); } catch (x) { alert("Could not delete the file."); } recFiles = null; renderRecords(); } return; }
   if (t.shdel !== undefined && confirm("Delete this record and its files?")) {
-    const [x] = state.months[current].shareSent.splice(t.shdel, 1);
+    const [x] = state.months[current].shareSent.splice(t.shdel, 1), k = current;
+    save(); if (!(await saved(k))) { renderRecords(); return; }
     try { for (const f of (recFiles && recFiles["shr-" + x.id]) || []) await api("DELETE", "/api/file/" + f.id); } catch (err) { /* orphan files are harmless */ }
-    save(); recFiles = null; renderRecords();
+    recFiles = null; renderRecords();
   }
 });
 document.getElementById("weekEd").addEventListener("click", e => {
@@ -1994,7 +2037,8 @@ async function start() {
   const r = await fetch("/api/state");
   if (r.status === 401) return showLogin();
   state = await r.json(); setTypes(); setExRows([]); // rebuild the first row with the loaded types and employees
-  for (const k in state.months) synced[k] = JSON.stringify(state.months[k]);
+  for (const k in state.months) { synced[k] = JSON.stringify(state.months[k]); revs[k] = [state.revs[k]]; }
+  delete state.revs; // not part of the records or the backup
   await movePayments();
   document.querySelector("main").hidden = false;
   refreshMonths(); show(current ? "Dash" : "Paste");

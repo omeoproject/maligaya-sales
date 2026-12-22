@@ -1,5 +1,6 @@
 "use strict";
 import html from "../index.html";
+import { putMonth, deleteMonth } from "./months.js";
 
 const DOC_MAX = 5000000, DOC_PART = 1000000; // bytes; a D1 row holds 2 MB, so a file is stored in parts
 const DOC_TYPES = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
@@ -62,11 +63,11 @@ export default {
     if (!(await loggedIn(req, env))) return json({ error: "Please sign in." }, 401);
 
     if (path === "/api/state" && method === "GET") {
-      const { results } = await env.DB.prepare("SELECT ym, data FROM months").all();
-      const months = {}; for (const r of results) months[r.ym] = JSON.parse(r.data);
+      const { results } = await env.DB.prepare("SELECT ym, data, rev FROM months").all();
+      const months = {}, revs = {}; for (const r of results) { months[r.ym] = JSON.parse(r.data); revs[r.ym] = r.rev; }
       const emp = await env.DB.prepare("SELECT name FROM employees ORDER BY name").all();
       const ty = await env.DB.prepare("SELECT name FROM expense_types ORDER BY name").all();
-      return json({ months, employees: emp.results.map(r => r.name), expenseTypes: ty.results.map(r => r.name) });
+      return json({ months, revs, employees: emp.results.map(r => r.name), expenseTypes: ty.results.map(r => r.name) });
     }
     if (path === "/api/employees" && method === "PUT") {
       let names; try { names = await req.json(); } catch (e) { names = null; }
@@ -81,15 +82,17 @@ export default {
       return json({ ok: true });
     }
     const m = /^\/api\/months\/(\d{4}-\d{1,2})$/.exec(path);
+    // a page opened before this check existed sends no from: it is refused until it is reloaded
+    const from = (url.searchParams.get("from") ?? "none").split(","), stale = () => json({ error: "This month was changed by someone else." }, 409);
     if (m && method === "PUT") {
+      const rev = url.searchParams.get("rev") || "";
       const body = await req.text();
       try { if (!JSON.parse(body).days) throw 0; } catch (e) { return json({ error: "Bad month data." }, 400); }
-      await env.DB.prepare("INSERT INTO months (ym, data) VALUES (?1, ?2) ON CONFLICT(ym) DO UPDATE SET data = ?2, updated_at = datetime('now')").bind(m[1], body).run();
-      return json({ ok: true });
+      if (url.searchParams.has("from") && !/^[a-f0-9]{8}$/.test(rev)) return json({ error: "Bad month data." }, 400);
+      return await putMonth(env.DB, m[1], body, from, rev) ? json({ ok: true }) : stale();
     }
     if (m && method === "DELETE") {
-      await env.DB.prepare("DELETE FROM months WHERE ym = ?1").bind(m[1]).run();
-      return json({ ok: true });
+      return await deleteMonth(env.DB, m[1], from) ? json({ ok: true }) : stale();
     }
     if (path === "/api/files" && method === "GET") {
       const ym = /^\d{4}-\d{2}$/.exec(url.searchParams.get("month") || "");
