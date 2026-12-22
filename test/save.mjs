@@ -12,8 +12,8 @@ function app() {
     else { if (method === "PUT") server[url.split("/").pop()] = body; else delete server[url.split("/").pop()]; ok({ ok: true, status: 200 }); }
     await tick();
   }));
-  const save = new Function("state", "fetch", "alert", "location", "addEventListener", src + "; return save;")(state, fetch, m => alerts.push(m), {}, () => {});
-  return { state, server, waiting, alerts, edit: (k, v) => { if (v === null) delete state.months[k]; else state.months[k] = { v }; save(); } };
+  const { save, saved } = new Function("state", "fetch", "alert", "location", "addEventListener", src + "; return { save, saved };")(state, fetch, m => alerts.push(m), {}, () => {});
+  return { state, server, waiting, alerts, saved, edit: (k, v) => { if (v === null) delete state.months[k]; else state.months[k] = { v }; save(); } };
 }
 const val = (a, k) => a.server[k] && JSON.parse(a.server[k]).v;
 
@@ -47,5 +47,11 @@ for (const v of [1, null]) { // a failed save or delete alerts once, and the nex
   a.edit("2026-11", 1); a.edit("2026-11", 2);
   await a.waiting.shift()(false); await a.waiting.shift()(true);
   assert.equal(val(a, "2026-11"), 2); assert.equal(a.waiting.length, 0);
+}
+for (const good of [true, false]) { // "Saved." is only shown when the server answered yes
+  const a = app();
+  a.edit("2026-11", 1); const s = a.saved("2026-11");
+  await a.waiting.pop()(good);
+  assert.equal(await s, good);
 }
 console.log("saving: order, delete and failure OK");
