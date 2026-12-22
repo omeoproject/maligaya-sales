@@ -373,21 +373,36 @@ let current = null;
 let recFiles = null, recKey = null; // day number -> saved files, for the month shown in Records
 
 /* ---------- storage ---------- */
-let synced = {}; // month -> JSON last stored on the server
+let synced = {}; // month -> JSON last stored on the server, null = unknown after a failed request
 async function api(method, url, body) {
   const r = await fetch(url, { method, body, headers: { "Content-Type": "application/json" } });
-  if (r.status === 401) { location.reload(); throw 0; }
+  if (r.status === 401) { sending.clear(); location.reload(); throw 0; } // signed out: no "leave page?" question
   if (!r.ok) throw 0;
   return r;
 }
+const sending = new Set(); // months with a request on the way
 function save() { // sends only the months that changed since the last save
-  const fail = k => { delete synced[k]; alert("Could not save to the server. Check your internet and press the button again."); };
-  for (const k of Object.keys(state.months)) {
-    const j = JSON.stringify(state.months[k]);
-    if (synced[k] !== j) { synced[k] = j; api("PUT", "/api/months/" + k, j).catch(() => fail(k)); }
-  }
-  for (const k of Object.keys(synced)) if (!state.months[k]) { delete synced[k]; api("DELETE", "/api/months/" + k).catch(() => alert("Could not delete from the server.")); }
+  for (const k of new Set([...Object.keys(state.months), ...Object.keys(synced)])) sendMonth(k);
 }
+async function sendMonth(k) { // one request at a time per month, so an older save can never land after a newer one
+  if (sending.has(k)) return; // the loop below picks up the newer data
+  const now = () => state.months[k] && JSON.stringify(state.months[k]); // undefined = month deleted
+  sending.add(k);
+  for (let j = now(); synced[k] !== j; j = now()) {
+    try {
+      await api(j ? "PUT" : "DELETE", "/api/months/" + k, j);
+      if (j) synced[k] = j; else delete synced[k];
+    } catch (e) {
+      synced[k] = null; // the server's copy is unknown now, so the next save sends this month again
+      if (now() !== j) continue; // a newer edit is waiting: send that one
+      sending.delete(k);
+      alert(j ? "Could not save to the server. Check your internet and press the button again." : "Could not delete from the server.");
+      return;
+    }
+  }
+  sending.delete(k);
+}
+addEventListener("beforeunload", e => { if (sending.size) e.preventDefault(); }); // the browser asks before closing with unsaved edits
 
 /* ---------- parsing ---------- */
 const NUM = /\d[\d,]*\.?\d*/g;
