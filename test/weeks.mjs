@@ -15,6 +15,7 @@ assert.deepEqual([at({}).oth, at({}).othGcash, at({}).coh], [300, 150, 900], "au
 assert.deepEqual([at({ othCash: 120 }).othCash, at({ othCash: 120 }).oth], [120, 300], "a typed split never changes the total");
 assert.equal(at({ othCash: 120, oth: 500 }).oth, 500, "a typed total is never changed");
 assert.deepEqual([at({ othCash: 120 }).coh, at({ oth: 500 }).coh, at({ othCash: 120, coh: 5 }).coh], [880, 900, 5], "cash on hand follows Others by cash; a typed one wins");
+assert.deepEqual([at({}).exp, at({ othCash: 120, oth: 500 }).exp], [300, 320], "report Expenses = Others by cash + GCash + bank, not Others total");
 assert.equal(othIssues({}, c).length, 0, "splits that add up show no warning");
 assert.equal(othIssues({ wk: { 0: { oth: 500 } } }, c).length, 1, "a difference is flagged");
 console.log("weeks: Others by source OK");
