@@ -102,8 +102,8 @@ export default {
       await env.DB.prepare("UPDATE files SET day = ?2 WHERE day = ?1").bind(mv[1], mv[2]).run();
       return json({ ok: true });
     }
-    // key is a day (2026-11-07), a salary payment ("pay-" + 12 hex), an owner contribution ("abo-" + 12 hex) or a co-owner expense ("cex-" + 12 hex)
-    const f = /^\/api\/files\/(\d{4}-\d{2}-\d{2}|pay-[a-f0-9]{12}|abo-[a-f0-9]{12}|wk-\d{4}-\d{2}-\d{1,2}|cex-[a-f0-9]{12}|shr-[a-f0-9]{12})(?:\/([a-f0-9]{32})\/(\d{1,2}))?$/.exec(path);
+    // key is a day (2026-11-07), a salary payment ("pay-" + 12 hex), an owner contribution ("abo-" + 12 hex) or a co-owner expense ("cex-" + 12 hex) or a payment to approve ("pmt-" + 12 hex)
+    const f = /^\/api\/files\/(\d{4}-\d{2}-\d{2}|pay-[a-f0-9]{12}|abo-[a-f0-9]{12}|wk-\d{4}-\d{2}-\d{1,2}|cex-[a-f0-9]{12}|shr-[a-f0-9]{12}|pmt-[a-f0-9]{12})(?:\/([a-f0-9]{32})\/(\d{1,2}))?$/.exec(path);
     if (f && method === "GET" && !f[2]) {
       const { results } = await env.DB.prepare("SELECT id, name, type, kind FROM files WHERE day = ?1 AND part = 0").bind(f[1]).all();
       return json({ files: results });
@@ -183,6 +183,30 @@ export default {
     }
     if (x && method === "DELETE") {
       await env.DB.batch([env.DB.prepare("DELETE FROM files WHERE day = ?1").bind(x[1]), env.DB.prepare("DELETE FROM coowner_expenses WHERE id = ?1").bind(x[1])]);
+      return json({ ok: true });
+    }
+    if (path === "/api/payments" && method === "GET") {
+      const [p, fl] = await Promise.all([
+        env.DB.prepare("SELECT id, date, amount, source, dest, ref, note, status, decided_at FROM payments ORDER BY date DESC, created_at DESC, rowid DESC").all(),
+        env.DB.prepare("SELECT id, day, name, type, kind FROM files WHERE day LIKE 'pmt-%' AND part = 0").all()]);
+      return json({ payments: p.results, files: fl.results });
+    }
+    const y = /^\/api\/payments\/(pmt-[a-f0-9]{12})(\/status)?$/.exec(path);
+    if (y && y[2] && method === "PUT") {
+      let b; try { b = await req.json(); } catch (e) { b = {}; }
+      if (!["pending", "approved", "rejected"].includes(b?.status)) return json({ error: "Bad status." }, 400);
+      const r = await env.DB.prepare("UPDATE payments SET status = ?2, decided_at = CASE ?2 WHEN 'pending' THEN NULL ELSE datetime('now') END WHERE id = ?1").bind(y[1], b.status).run();
+      return r.meta.changes ? json({ ok: true }) : json({ error: "Not found." }, 404);
+    }
+    if (y && !y[2] && method === "PUT") { // changing a payment puts it back to pending, so an approval always covers the details shown
+      let b; try { b = await req.json(); } catch (e) { b = {}; }
+      const t = k => String(b?.[k] || "").trim(), amount = Number(b?.amount);
+      if (!(amount > 0 && amount < 1e9) || !/^\d{4}-\d{2}-\d{2}$/.test(t("date")) || !t("source") || !t("dest") || t("source").length > 40 || t("dest").length > 40 || t("ref").length > 40 || t("note").length > 200) return json({ error: "Bad payment." }, 400);
+      await env.DB.prepare("INSERT INTO payments (id, date, amount, source, dest, ref, note) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(id) DO UPDATE SET date = ?2, amount = ?3, source = ?4, dest = ?5, ref = ?6, note = ?7, status = 'pending', decided_at = NULL").bind(y[1], t("date"), amount, t("source"), t("dest"), t("ref"), t("note")).run();
+      return json({ ok: true });
+    }
+    if (y && !y[2] && method === "DELETE") {
+      await env.DB.batch([env.DB.prepare("DELETE FROM files WHERE day = ?1").bind(y[1]), env.DB.prepare("DELETE FROM payments WHERE id = ?1").bind(y[1])]);
       return json({ ok: true });
     }
     return json({ error: "Not found." }, 404);

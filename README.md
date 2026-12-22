@@ -4,6 +4,8 @@ Paste your daily sales notes, click **Monthly Report**, print or save as PDF.
 
 The app runs on Cloudflare Workers. Records are stored in a Cloudflare D1 database, so the owner and the partner see the same data from any device. Sign in with the shared admin account. **Save backup** / **Load backup** still work.
 
+**Payments**: upload a GCash or bank screenshot; the date, amount, from, to and reference number are read from it inside the browser (nothing is sent to another service). Each payment waits until it is approved. It does not change the sales totals.
+
 ## Deploy (one time)
 
 You need a free Cloudflare account and Node.js.
