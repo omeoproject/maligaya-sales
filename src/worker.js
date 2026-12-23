@@ -1,6 +1,7 @@
 "use strict";
 import html from "../index.html";
 import { putMonth, deleteMonth } from "./months.js";
+import { putShare, getShare, deleteShare, sharePage } from "./shares.js";
 
 const DOC_MAX = 5000000, DOC_PART = 1000000; // bytes; a D1 row holds 2 MB, so a file is stored in parts
 const DOC_TYPES = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
@@ -46,6 +47,8 @@ export default {
     const url = new URL(req.url), path = url.pathname, method = req.method;
 
     if (!path.startsWith("/api/")) {
+      const s = /^\/r\/([a-f0-9]{32})$/.exec(path); // a shared monthly report, open to anyone who has the link
+      if (s && method === "GET") return sharePage(env.DB, s[1], /<style>[\s\S]*?<\/style>/.exec(html)[0]);
       if (path !== "/") return new Response("Not found", { status: 404 });
       return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
     }
@@ -92,7 +95,20 @@ export default {
       return await putMonth(env.DB, m[1], body, from, rev) ? json({ ok: true }) : stale();
     }
     if (m && method === "DELETE") {
-      return await deleteMonth(env.DB, m[1], from) ? json({ ok: true }) : stale();
+      if (!await deleteMonth(env.DB, m[1], from)) return stale();
+      await deleteShare(env.DB, m[1]); // the link of a deleted month stops working
+      return json({ ok: true });
+    }
+    const sh = /^\/api\/shares\/(\d{4}-\d{1,2})$/.exec(path);
+    if (sh && method === "GET") return json({ token: await getShare(env.DB, sh[1]) });
+    if (sh && method === "PUT") {
+      const report = await req.text();
+      if (!report || report.length > 1000000) return json({ error: "Bad report." }, 400);
+      return json({ token: await putShare(env.DB, sh[1], report) });
+    }
+    if (sh && method === "DELETE") {
+      await deleteShare(env.DB, sh[1]);
+      return json({ ok: true });
     }
     if (path === "/api/files" && method === "GET") {
       const ym = /^\d{4}-\d{2}$/.exec(url.searchParams.get("month") || "");
