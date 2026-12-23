@@ -6,6 +6,8 @@ The app runs on Cloudflare Workers. Records are stored in a Cloudflare D1 databa
 
 **Payments**: upload a GCash or bank screenshot; the date, amount, from, to and reference number are read from it inside the browser (nothing is sent to another service). Each payment waits until it is approved. It does not change the sales totals.
 
+**Share link**: on **Monthly Report**, **Get share link** makes a link to that month's report that opens without signing in. It shows a saved copy of the report only. **Stop sharing** turns the link off.
+
 ## Deploy (one time)
 
 You need a free Cloudflare account and Node.js.
