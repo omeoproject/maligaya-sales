@@ -294,7 +294,9 @@
   <p class="no-print"><button class="primary big" id="btnPrint">Print / Save as PDF</button>
   <button class="big" id="btnSumImg">Download summary (image)</button>
   <button class="big" id="btnSumTpl">Download as template (fillable PDF, no values)</button>
+  <button class="big" id="btnShare">Get share link</button>
   <span class="muted">In the print window choose "Save as PDF" as the printer to make a PDF.</span></p>
+  <div id="shareBox" class="no-print"></div>
   <div id="report" class="report"></div>
 </section>
 
@@ -975,6 +977,7 @@ function warnList(k) {
 
 function renderReport() {
   const el = document.getElementById("report");
+  renderShare();
   if (!current) { el.innerHTML = "<p>No records yet. Paste your notes first.</p>"; return; }
   const m = state.months[current], c = compute(current), p = keyParts(current), T = c.tot;
   const today = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
@@ -1125,6 +1128,33 @@ document.getElementById("btnPrint").onclick = () => { // the browser suggests th
   if (!current) return window.print();
   const old = document.title, p = keyParts(current); document.title = `Maligaya Sales Report ${MONFULL[p.mo]} ${p.y}`;
   window.print(); document.title = old;
+};
+async function renderShare(tok) { // shows the month's share link, if it has one; tok = already known, else the server is asked
+  const k = current, box = $("shareBox"); box.innerHTML = "";
+  if (!k) return;
+  if (tok === undefined) try { tok = (await (await api("GET", "/api/shares/" + k)).json()).token; } catch (e) { box.innerHTML = "<div class='msg warn'>Could not check the share link. Check your internet.</div>"; return; }
+  if (k !== current) return; // another month was picked meanwhile
+  $("btnShare").textContent = tok ? "Update shared report" : "Get share link";
+  box.innerHTML = tok ? `<div class="card"><label><b>Share link</b><br><input type="text" id="shareUrl" readonly value="${location.origin}/r/${tok}" style="width:100%;max-width:640px"></label>
+    <p><button type="button" class="primary" id="btnShareCopy">Copy link</button> <button type="button" class="danger" id="btnShareStop">Stop sharing</button></p>
+    <p class="muted">Anyone with this link can see this month's report without signing in. It shows a saved copy: after you change records, press "Update shared report". The link stays the same.</p></div>` : "";
+  if (!tok) return;
+  $("btnShareCopy").onclick = async () => {
+    $("shareUrl").select();
+    try { await navigator.clipboard.writeText($("shareUrl").value); $("btnShareCopy").textContent = "Copied"; } catch (e) { alert("Could not copy. The link is selected: press Ctrl+C."); }
+  };
+  $("btnShareStop").onclick = async () => {
+    if (!confirm("Stop sharing this report? The link will stop working for everyone. Sharing again makes a new link.")) return;
+    try { await api("DELETE", "/api/shares/" + k); } catch (e) { alert("Could not stop sharing. Check your internet and try again."); return; }
+    renderShare(null);
+  };
+}
+document.getElementById("btnShare").onclick = async () => {
+  if (!current) return;
+  const k = current, p = keyParts(k), html = $("report").innerHTML;
+  if (!confirm(`Share the ${MONFULL[p.mo]} ${p.y} report as shown now? Anyone with the link can see all of it, including names and salaries, without signing in.`)) return;
+  let tok; try { tok = (await (await api("PUT", "/api/shares/" + k, html)).json()).token; } catch (e) { alert("Could not share the report. Check your internet and try again."); return; }
+  if (k === current) renderShare(tok);
 };
 document.getElementById("btnSumImg").onclick = () => { // Monthly Summary box -> PNG, drawn by the browser (SVG foreignObject), nothing leaves the page
   const box = $("sumBox"); if (!box) return;

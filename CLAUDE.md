@@ -22,6 +22,7 @@ big buttons, plain English. Currency is Philippine peso (PHP).
 - The repo and the live site are PUBLIC. Never commit real sales, salary, employee or owner data.
 - Records live in the Cloudflare D1 database, behind a login (user `admin`, shared by the owner and partner). The old AES `LOCKED` build and `localStorage` are gone.
 - Never commit the password, the `ADMIN_HASH` or `SESSION_SECRET` values, `.dev.vars`, or `import.sql`. Secrets go through `wrangler secret put`.
+- The one exception to the login: a month's report the owner shares (`/r/<token>`, table `shares`). It serves a saved copy of the report only, never the records.
 - Records may only be sent to this app's own Worker API. Never upload them anywhere else.
 - Don't add analytics, trackers, or external scripts/fonts.
 
