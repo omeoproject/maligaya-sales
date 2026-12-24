@@ -255,6 +255,12 @@
     <p><input type="text" id="tyName" placeholder="New expense type" maxlength="40" style="width:min(360px,100%);padding:11px 14px;font-size:15px"> <button class="primary" id="tyAdd">Add type</button></p>
     <div id="tyList"></div>
   </div>
+  <div class="card">
+    <b>Banks and wallets</b>
+    <p class="muted">These appear in the From and To lists on the Payments page. "Other bank" is always there.</p>
+    <p><input type="text" id="bkName" aria-label="New bank or wallet" placeholder="New bank or wallet" maxlength="40" style="width:min(360px,100%);padding:11px 14px;font-size:15px"> <button class="primary" id="bkAdd">Add bank</button></p>
+    <div id="bkList"></div>
+  </div>
 </section>
 
 <!-- RECORDS -->
@@ -789,7 +795,7 @@ function show(v) {
   if (v === "Records") renderRecords();
   if (v === "Report") renderReport();
   if (v === "Dash") renderDash();
-  if (v === "Emp") { renderEmp(); renderTypes(); }
+  if (v === "Emp") { renderEmp(); renderTypes(); renderBanks(); }
 }
 function changedByOther(k) { // the newest data is loaded: show it, then explain
   if (k === weekEdit) weekStale = true;
@@ -1684,7 +1690,17 @@ function parseReceipt(text) {
 let pm = [], pmSaved = {}, pmEdit = "", pmNew = null, pmRun = 0, pmAuto = {};
 const PMF = { date: "pmDate", amount: "pmAmt", source: "pmFrom", dest: "pmTo", ref: "pmRef" };
 const PMN = { date: "Date", amount: "Amount", source: "From", dest: "To", ref: "Reference number" };
-$("pmFrom").innerHTML = $("pmTo").innerHTML = `<option value="">Select</option>` + [...BANKS.map(b => b[0]), "Other bank"].map(n => `<option>${n}</option>`).join("");
+function pmPut(id, v) { // a saved payment keeps its bank even after that bank is removed in Setups
+  const el = $(id); el.value = v;
+  if (el.value !== v && el.tagName === "SELECT") { el.add(new Option(v, v)); el.value = v; }
+}
+function setBanks() { // rebuilds the From / To lists from Setups; what is picked stays picked
+  for (const id of ["pmFrom", "pmTo"]) {
+    const v = $(id).value;
+    $(id).innerHTML = `<option value="">Select</option>` + [...(state.banks || []), "Other bank"].map(n => `<option>${esc(n)}</option>`).join("");
+    pmPut(id, v);
+  }
+}
 const pmMsg = (t, ok) => { $("pmMsg").innerHTML = t ? `<div class="msg ${ok ? "ok" : "warn"}">${esc(t)}</div>` : ""; };
 const pmNote = (t, ok) => { $("pmRead").innerHTML = t ? `<div class="msg ${ok ? "ok" : "warn"}">${esc(t)}</div>` : ""; };
 async function loadPm() {
@@ -1715,7 +1731,7 @@ function pmClearAuto() { // boxes the last screenshot filled, unless the owner c
 function pmReset() {
   pmRun++; pmEdit = ""; pmNew = null; pmAuto = {}; pmNote("");
   for (const id of [...Object.values(PMF), "pmNote"]) $(id).value = "";
-  $("pmHead").textContent = "Upload a payment"; $("pmSave").textContent = "Save payment"; $("pmCancel").classList.add("hidden"); renderPmFile();
+  setBanks(); $("pmHead").textContent = "Upload a payment"; $("pmSave").textContent = "Save payment"; $("pmCancel").classList.add("hidden"); renderPmFile();
 }
 let ocr = null; // the text reader is about 7 MB, so it loads on the first screenshot only
 function ocrWorker() {
@@ -1749,7 +1765,9 @@ async function pmAdd(f) {
   for (const k in PMF) {
     if (!got[k]) { if (!$(PMF[k]).value) miss.push(PMN[k]); continue; }
     if ($(PMF[k]).value) continue; // never overwrite what the owner typed
-    $(PMF[k]).value = pmAuto[k] = got[k];
+    $(PMF[k]).value = got[k];
+    if ($(PMF[k]).value !== got[k]) { $(PMF[k]).value = ""; miss.push(PMN[k]); continue; } // a bank that was removed in Setups
+    pmAuto[k] = got[k];
   }
   const n = Object.keys(pmAuto).map(k => PMN[k]);
   const tips = [miss.length && `Not found, please type: ${miss.join(", ")}.`, pmAuto.date && got.unsureDate && "The date was read as month first. Please check it.",
@@ -1792,7 +1810,7 @@ $("vPm").addEventListener("click", async e => {
   }
   if (d.pmedit) {
     const x = find(d.pmedit); pmReset(); pmEdit = x.id;
-    for (const k in PMF) $(PMF[k]).value = x[k];
+    for (const k in PMF) pmPut(PMF[k], x[k]);
     $("pmNote").value = x.note;
     $("pmHead").textContent = "Change this payment"; $("pmSave").textContent = "Save changes"; $("pmCancel").classList.remove("hidden");
     pmMsg(""); renderPmFile(); window.scrollTo({ top: 0, behavior: "smooth" });
@@ -2052,7 +2070,7 @@ document.getElementById("btnImport").onclick = () => document.getElementById("fi
 document.getElementById("fileIn").onchange = e => {
   const f = e.target.files[0]; if (!f) return;
   const rd = new FileReader();
-  rd.onload = () => { try { const s = JSON.parse(rd.result); if (!s.months) throw 0; weekEdit = null; editDays.clear(); state = s; save(); current = null; refreshMonths(); show("Records"); } catch (x) { alert("That file is not a Maligaya backup."); } };
+  rd.onload = () => { try { const s = JSON.parse(rd.result); if (!s.months) throw 0; weekEdit = null; editDays.clear(); s.banks = state.banks; state = s; save(); current = null; refreshMonths(); show("Records"); } catch (x) { alert("That file is not a Maligaya backup."); } };
   rd.readAsText(f);
 };
 
@@ -2084,6 +2102,26 @@ $("tyList").onclick = e => {
   const n = state.expenseTypes[i], used = Object.keys(state.months).some(k => Object.values(state.months[k].days).some(r => r.cats && r.cats[n]));
   if (used) { alert(`${n} is used in saved days, so it cannot be removed. Change those rows to another type first.`); return; }
   if (confirm(`Remove the expense type ${n}?`)) { state.expenseTypes.splice(i, 1); saveTypes(); }
+};
+function renderBanks() {
+  const list = state.banks || [];
+  $("bkList").innerHTML = list.length ? "<table><tr><th>Bank or wallet</th><th></th></tr>" +
+    list.map((n, i) => `<tr><td>${esc(n)}</td><td><button class="danger" aria-label="Remove ${esc(n)}" data-bkdel="${i}">x</button></td></tr>`).join("") + "</table>" : "<p class='muted'>No banks yet.</p>";
+}
+function saveBanks() {
+  api("PUT", "/api/banks", JSON.stringify(state.banks)).catch(() => alert("Could not save the banks. Check your internet and try again."));
+  setBanks(); renderBanks();
+}
+$("bkAdd").onclick = () => {
+  const el = $("bkName"), n = el.value.trim(); if (!n) return;
+  state.banks = state.banks || [];
+  if ([...state.banks, "Other bank"].some(x => x.toLowerCase() === n.toLowerCase())) { alert(n + " is already in the list."); return; }
+  state.banks.push(n); el.value = ""; saveBanks();
+};
+$("bkName").onkeydown = e => { if (e.key === "Enter") $("bkAdd").click(); };
+$("bkList").onclick = e => {
+  const i = e.target.dataset.bkdel;
+  if (i !== undefined && confirm(`Remove ${state.banks[i]} from the list? Saved payments stay as they are.`)) { state.banks.splice(i, 1); saveBanks(); }
 };
 function saveEmp() { setExRows(readExRows()); api("PUT", "/api/employees", JSON.stringify(state.employees)).catch(() => alert("Could not save the employees. Check your internet and try again.")); renderEmp(); }
 document.getElementById("empAdd").onclick = () => {
@@ -2118,7 +2156,7 @@ async function movePayments() {
 async function start() {
   const r = await fetch("/api/state");
   if (r.status === 401) return showLogin();
-  state = await r.json(); setTypes(); setExRows([]); // rebuild the first row with the loaded types and employees
+  state = await r.json(); setTypes(); setBanks(); setExRows([]); // rebuild the first row with the loaded types and employees
   for (const k in state.months) { synced[k] = JSON.stringify(state.months[k]); revs[k] = [state.revs[k]]; }
   delete state.revs; // not part of the records or the backup
   await movePayments();
