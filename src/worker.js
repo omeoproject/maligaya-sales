@@ -70,7 +70,8 @@ export default {
       const months = {}, revs = {}; for (const r of results) { months[r.ym] = JSON.parse(r.data); revs[r.ym] = r.rev; }
       const emp = await env.DB.prepare("SELECT name FROM employees ORDER BY name").all();
       const ty = await env.DB.prepare("SELECT name FROM expense_types ORDER BY name").all();
-      return json({ months, revs, employees: emp.results.map(r => r.name), expenseTypes: ty.results.map(r => r.name) });
+      const bk = await env.DB.prepare("SELECT name FROM banks ORDER BY rowid").all(); // in the order the owner added them
+      return json({ months, revs, employees: emp.results.map(r => r.name), expenseTypes: ty.results.map(r => r.name), banks: bk.results.map(r => r.name) });
     }
     if (path === "/api/employees" && method === "PUT") {
       let names; try { names = await req.json(); } catch (e) { names = null; }
@@ -82,6 +83,12 @@ export default {
       let names; try { names = await req.json(); } catch (e) { names = null; }
       if (!Array.isArray(names) || names.length > 50 || names.some(n => typeof n !== "string" || !n.trim() || n.length > 40)) return json({ error: "Bad expense type list." }, 400);
       await env.DB.batch([env.DB.prepare("DELETE FROM expense_types"), ...[...new Set(names.map(n => n.trim()))].map(n => env.DB.prepare("INSERT INTO expense_types (name) VALUES (?1)").bind(n))]);
+      return json({ ok: true });
+    }
+    if (path === "/api/banks" && method === "PUT") {
+      let names; try { names = await req.json(); } catch (e) { names = null; }
+      if (!Array.isArray(names) || names.length > 50 || names.some(n => typeof n !== "string" || !n.trim() || n.length > 40)) return json({ error: "Bad bank list." }, 400);
+      await env.DB.batch([env.DB.prepare("DELETE FROM banks"), ...[...new Set(names.map(n => n.trim()))].map(n => env.DB.prepare("INSERT INTO banks (name) VALUES (?1)").bind(n))]);
       return json({ ok: true });
     }
     const m = /^\/api\/months\/(\d{4}-\d{1,2})$/.exec(path);
