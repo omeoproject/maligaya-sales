@@ -37,3 +37,19 @@ const owedM = { payroll: [{ sal: { Ana: 500 }, abono: {} }] };
 assert.match(salaryTable(owedM, mc), /Check:.*1770.*500/, "a difference from Salary owed is shown");
 assert.deepEqual(rows(salaryTable(owedM, { emp: ["Ana"], weeks: [{ label: "W0", pay: {} }], tot: { sal: 0 } }))[1], "W0|500|500|", "a month with no daily Salary rows keeps Salary owed");
 console.log("weeks: Salary Breakdown OK");
+
+// Grooming and boarding month totals, through the real compute()
+const svcOf = days => { const f = new Function("state", `const sum = a => a.reduce((x, y) => x + y, 0), fmt = String;
+const xdays = () => [{ w: 0, rec: state.extra }], lentDays = () => new Set([31]), weekOf = () => 0, weekLabel = () => "W", ownRows = () => [], catsOf = () => ({ salary: 0 }), exOf = () => [];
+${pick(/const SRCS = .*/)}
+${pick(/function compute[\s\S]*?\n}/)}
+${pick(/function serviceTable[\s\S]*?\n}/)}
+return serviceTable(compute("2026-12"));`); return f({ months: { "2026-12": { days } }, extra: { cash: 10, gcash: 0, bank: 0, exp: 0, groom: 1, board: 0, groomPay: [10, 0, 0] } }); };
+const split = { cash: 300, gcash: 200, bank: 0, exp: 0, groom: 3, board: 2, groomPay: [300, 0, 0], boardPay: [0, 200, 0] };
+const full = svcOf({ 1: split, 31: split });
+assert.deepEqual(rows(full), ["Grooming and boarding|Number|Amount|", "Grooming|4|310|", "Boarding|2|200|", "TOTAL|6|510|"], "same days as the sales: borrowed days in, lent days out");
+assert.doesNotMatch(full, /Check:/);
+const old = svcOf({ 1: split, 2: { cash: 90, gcash: 0, bank: 0, exp: 0 } });
+assert.match(rows(old).join(), /Not marked as grooming or boarding\|\|90\|/, "an unsplit day is shown, not guessed");
+assert.match(old, /Check:<\/b> 1 day/, "a day with sales but no numbers is flagged");
+console.log("weeks: Grooming and boarding totals OK");
