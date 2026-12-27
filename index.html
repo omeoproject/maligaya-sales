@@ -1074,9 +1074,9 @@ function renderReport() {
 
   h += `<h2 class="pb">Daily Log</h2><table><tr><th>Date</th><th class="n">Cash</th><th class="n">GCash</th><th class="n">Bank</th><th class="n">Total</th><th class="n">Expenses</th></tr>`;
   c.dayNums.forEach(d => { const r = m.days[d];
-    h += `<tr><td>${MON[p.mo]} ${d}</td><td class="n">${fmt(r.cash)}</td><td class="n">${fmt(r.gcash)}</td><td class="n">${fmt(r.bank)}</td><td class="n">${fmt(r.cash + r.gcash + r.bank)}</td><td class="n">${fmt(r.exp)}</td></tr>`; });
-  h += `<tr class="tot"><td>Month</td><td class="n">${fmt(T.cash)}</td><td class="n">${fmt(T.gcash)}</td><td class="n">${fmt(T.bank)}</td><td class="n">${fmt(T.sales)}</td><td class="n">${fmt(T.exp)}</td></tr></table>`;
-  h += `<div class="note">Days not listed had no sales and no expenses. Salary rows are shown as Salaries, not in Expenses.</div>`;
+    h += `<tr><td>${MON[p.mo]} ${d}</td><td class="n">${fmt(r.cash)}</td><td class="n">${fmt(r.gcash)}</td><td class="n">${fmt(r.bank)}</td><td class="n">${fmt(r.cash + r.gcash + r.bank)}</td><td class="n">${fmt(r.exp + catsOf(r).salary)}</td></tr>`; });
+  h += `<tr class="tot"><td>Month</td><td class="n">${fmt(T.cash)}</td><td class="n">${fmt(T.gcash)}</td><td class="n">${fmt(T.bank)}</td><td class="n">${fmt(T.sales)}</td><td class="n">${fmt(T.exp + T.sal)}</td></tr></table>`;
+  h += `<div class="note">Days not listed had no sales and no expenses. Expenses here include salary.</div>`;
   warnList(current).concat(weekIssues(current), othIssues(m, c)).forEach(w => { h += `<div class="note"><b>Check:</b> ${esc(w)}</div>`; });
   h += `<div class="sign"><div>Prepared by</div><div>Checked by</div></div>`;
   el.innerHTML = h;
