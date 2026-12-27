@@ -761,10 +761,10 @@ function compute(k) {
   dayNums.forEach(d => { nWeeks = Math.max(nWeeks, weekOf(k, d) + 1); });
   const abDay = a => (a.date || "").slice(0, 7) === k ? +a.date.slice(8) : 1; // contribution's day in this month
   (m.abonos || []).forEach(a => { nWeeks = Math.max(nWeeks, weekOf(k, abDay(a)) + 1); });
-  const weeks = Array.from({ length: nWeeks }, (_, i) => ({ label: weekLabel(k, i), cash: 0, gcash: 0, bank: 0, exp: 0, sal: 0, abono: 0, othCash: 0, othGcash: 0, othBank: 0 }));
+  const weeks = Array.from({ length: nWeeks }, (_, i) => ({ label: weekLabel(k, i), cash: 0, gcash: 0, bank: 0, exp: 0, sal: 0, abono: 0, othCash: 0, othGcash: 0, othBank: 0, pay: {} })); // pay: daily Salary rows per employee
   const lent = lentDays(k);
   const addDay = (w, r) => { w.cash += r.cash; w.gcash += r.gcash; w.bank += r.bank; w.exp += r.exp; w.sal += catsOf(r).salary; // salary = the day's Salary rows
-    exOf(r).forEach(x => { if (x.t !== "salary" && OTH[x.s]) w[OTH[x.s]] += x.v; }); };
+    exOf(r).forEach(x => { if (x.t === "salary") { const n = x.e || "No name"; w.pay[n] = (w.pay[n] || 0) + x.v; } else if (OTH[x.s]) w[OTH[x.s]] += x.v; }); };
   xdays(k).forEach(x => addDay(weeks[x.w], x.rec));
   dayNums.filter(d => !lent.has(d)).forEach(d => addDay(weeks[weekOf(k, d)], m.days[d]));
   const emp = [], own = [], ownP = [], abW = weeks.map(() => ({})), abN = {};
@@ -877,6 +877,17 @@ function wkAuto(m, i, c) { // income and Others from the daily records, Salary f
   const by = Object.fromEntries(Object.values(OTH).map(f => [f, w[f] || 0]));
   return { cash: w.cash || 0, gcash: w.gcash || 0, bank: w.bank || 0, sal: owed || w.sal || 0, ...by, oth: w.exp || 0 };
 }
+function salaryTable(m, c) { // from the daily Salary rows; a month without any shows the salary owed typed in Records
+  const owed = c.weeks.map((w, i) => ((m.payroll || [])[i] || {}).sal || {}), daily = c.tot.sal > 0, pay = daily ? c.weeks.map(w => w.pay) : owed;
+  const names = [...new Set([...c.emp, ...pay.flatMap(Object.keys)])], tot = p => sum(Object.values(p)), all = ps => sum(ps.map(tot));
+  if (!names.length) return "";
+  let h = `<h2>Salary Breakdown</h2><table><tr><th>Week</th>${names.map(n => `<th class="n">${esc(n)}</th>`).join("")}<th class="n">Total</th></tr>`;
+  c.weeks.forEach((w, i) => { h += `<tr><td>${esc(w.label)}</td>${names.map(n => `<td class="n">${fmt(pay[i][n] || 0)}</td>`).join("")}<td class="n">${fmt(tot(pay[i]))}</td></tr>`; });
+  h += `<tr class="tot"><td>Month</td>${names.map(n => `<td class="n">${fmt(sum(pay.map(p => p[n] || 0)))}</td>`).join("")}<td class="n">${fmt(all(pay))}</td></tr></table>`;
+  if (!daily) h += `<div class="note">No Salary rows in the daily expenses this month. These are the "Salary owed" amounts from Records.</div>`;
+  else if (all(owed) && Math.abs(all(owed) - c.tot.sal) > 0.01) h += `<div class="note"><b>Check:</b> the Salary rows in the daily expenses (shown here) add up to ${fmt(c.tot.sal)}, but "Salary owed" in Records adds up to ${fmt(all(owed))}.</div>`;
+  return h;
+}
 function othIssues(m, c) { // Others by cash + GCash + bank should add up to Others total; never fixed, only shown
   return c.weeks.map((w, i) => {
     const x = wkOf(m, i, c), s = x.othCash + x.othGcash + x.othBank;
@@ -987,7 +998,6 @@ function renderReport() {
   if (!current) { el.innerHTML = "<p>No records yet. Paste your notes first.</p>"; return; }
   const m = state.months[current], c = compute(current), p = keyParts(current), T = c.tot;
   const today = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
-  const hasPay = c.emp.length > 0;
   const wkNet = c.tot.net; // daily records decide the money; the Weeks table is only for comparing
   let h = `<div id="sumBox"><img class="rlogo" src="${LOGO}" alt="Noah's Bark Pet Grooming"><h1>Maligaya Sales Report: ${MONFULL[p.mo]} ${p.y}</h1>
   <div class="sub">Report date: ${today} &nbsp;|&nbsp; Amounts in PHP</div>
@@ -1044,14 +1054,7 @@ function renderReport() {
     if (AL.length) h += `<table><tr><th>Date</th><th>Name</th><th>Type</th><th>Paid to / from</th><th class="n">Amount</th><th>Note</th></tr>` +
       AL.sort((a, b) => a.date < b.date ? -1 : 1).map(a => `<tr><td>${esc(a.date)}</td><td>${esc(a.name)}</td><td>${esc(a.type)}</td><td>${esc(a.src || "")}</td><td class="n">${fmt(a.amount)}</td><td>${esc(a.note || "")}</td></tr>`).join("") + `</table>`;
   }
-  if (hasPay) {
-    h += `<h2>Salary Breakdown</h2><table><tr><th>Week</th>${c.emp.map(n => `<th class="n">${esc(n)}</th>`).join("")}<th class="n">Total</th></tr>`;
-    c.weeks.forEach((w, i) => { const pr = (m.payroll || [])[i] || { sal: {} };
-      h += `<tr><td>${esc(w.label)}</td>${c.emp.map(n => `<td class="n">${fmt(pr.sal[n] || 0)}</td>`).join("")}<td class="n">${fmt(sum(Object.values(pr.sal)))}</td></tr>`; });
-    const pt = sum((m.payroll || []).map(x => sum(Object.values(x.sal))));
-    h += `<tr class="tot"><td>Month</td>${c.emp.map(n => `<td class="n">${fmt(sum((m.payroll||[]).map(x => x.sal[n] || 0)))}</td>`).join("")}<td class="n">${fmt(pt)}</td></tr></table>`;
-    if (Math.abs(pt - T.sal) > 0.01) h += `<div class="note"><b>Check:</b> the weekly salary table adds up to ${fmt(pt)}, but the Salary rows in the daily expenses (the salary subtracted above) add up to ${fmt(T.sal)}.</div>`;
-  }
+  h += salaryTable(m, c);
   const EX = c.dayNums.flatMap(d => exOf(m.days[d]).map(x => ({ ...x, d })));
   const PD = EX.filter(x => x.s);
   if (PD.length) h += `<h2>Expenses paid (with source)</h2><table><tr><th>Date</th><th>Type</th><th>Account</th><th>Paid from</th><th class="n">Amount</th><th>Note</th></tr>` +

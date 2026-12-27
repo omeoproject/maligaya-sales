@@ -19,3 +19,21 @@ assert.deepEqual([at({}).exp, at({ othCash: 120, oth: 500 }).exp], [300, 320], "
 assert.equal(othIssues({}, c).length, 0, "splits that add up show no warning");
 assert.equal(othIssues({ wk: { 0: { oth: 500 } } }, c).length, 1, "a difference is flagged");
 console.log("weeks: Others by source OK");
+
+// Salary Breakdown: built from the daily Salary rows, through the real compute()
+const { compute, salaryTable } = new Function("state", `const sum = a => a.reduce((x, y) => x + y, 0), fmt = String, esc = String, current = "2026-12";
+const xdays = () => [], lentDays = () => new Set(), weekOf = (k, d) => (d < 21 ? 0 : 1), weekLabel = (k, i) => "W" + i, ownRows = () => [];
+const catsOf = r => ({ salary: sum(r.ex.filter(x => x.t === "salary").map(x => x.v)) }), exOf = r => r.ex;
+${pick(/const SRCS = .*/)}
+${pick(/function compute[\s\S]*?\n}/)}
+${pick(/function salaryTable[\s\S]*?\n}/)}
+return { compute, salaryTable };`)({ months: { "2026-12": {
+  days: { 10: { cash: 0, gcash: 0, bank: 0, exp: 0, ex: [{ t: "salary", e: "Ana", v: 500 }, { t: "salary", v: 70 }] },
+    24: { cash: 0, gcash: 0, bank: 0, exp: 80, ex: [{ t: "salary", e: "Ben", v: 1000 }, { t: "salary", e: "Ben", v: 200 }, { t: "others", s: "Cash", v: 80 }] } } } } });
+const mc = compute("2026-12"), rows = h => [...h.matchAll(/<tr.*?<\/tr>/g)].map(x => x[0].replace(/<\/t[dh]>/g, "|").replace(/<[^>]*>/g, ""));
+assert.deepEqual(rows(salaryTable({}, mc)), ["Week|Ana|No name|Ben|Total|", "W0|500|70|0|570|", "W1|0|0|1200|1200|", "Month|500|70|1200|1770|"], "every daily Salary row is in its week and employee");
+assert.equal(mc.weeks[1].othCash, 80, "other expenses still split by source");
+const owedM = { payroll: [{ sal: { Ana: 500 }, abono: {} }] };
+assert.match(salaryTable(owedM, mc), /Check:.*1770.*500/, "a difference from Salary owed is shown");
+assert.deepEqual(rows(salaryTable(owedM, { emp: ["Ana"], weeks: [{ label: "W0", pay: {} }], tot: { sal: 0 } }))[1], "W0|500|500|", "a month with no daily Salary rows keeps Salary owed");
+console.log("weeks: Salary Breakdown OK");
