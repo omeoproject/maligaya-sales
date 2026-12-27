@@ -763,7 +763,10 @@ function compute(k) {
   (m.abonos || []).forEach(a => { nWeeks = Math.max(nWeeks, weekOf(k, abDay(a)) + 1); });
   const weeks = Array.from({ length: nWeeks }, (_, i) => ({ label: weekLabel(k, i), cash: 0, gcash: 0, bank: 0, exp: 0, sal: 0, abono: 0, othCash: 0, othGcash: 0, othBank: 0, pay: {} })); // pay: daily Salary rows per employee
   const lent = lentDays(k);
-  const addDay = (w, r) => { w.cash += r.cash; w.gcash += r.gcash; w.bank += r.bank; w.exp += r.exp; w.sal += catsOf(r).salary; // salary = the day's Salary rows
+  const svc = { groom: 0, board: 0, groomAmt: 0, boardAmt: 0, noCount: 0 }; // grooming and boarding, from the same days as the sales
+  const addSvc = r => { svc.groom += r.groom || 0; svc.board += r.board || 0; svc.groomAmt += sum(r.groomPay || []); svc.boardAmt += sum(r.boardPay || []);
+    if (r.cash + r.gcash + r.bank && r.groom === undefined && r.board === undefined) svc.noCount++; };
+  const addDay = (w, r) => { addSvc(r); w.cash += r.cash; w.gcash += r.gcash; w.bank += r.bank; w.exp += r.exp; w.sal += catsOf(r).salary; // salary = the day's Salary rows
     exOf(r).forEach(x => { if (x.t === "salary") { const n = x.e || "No name"; w.pay[n] = (w.pay[n] || 0) + x.v; } else if (OTH[x.s]) w[OTH[x.s]] += x.v; }); };
   xdays(k).forEach(x => addDay(weeks[x.w], x.rec));
   dayNums.filter(d => !lent.has(d)).forEach(d => addDay(weeks[weekOf(k, d)], m.days[d]));
@@ -778,7 +781,7 @@ function compute(k) {
   const tot = { cash: T("cash"), gcash: T("gcash"), bank: T("bank"), exp: T("exp"), sal: T("sal"), abono: T("abono") };
   tot.sales = tot.cash + tot.gcash + tot.bank;
   tot.net = tot.sales - tot.exp - tot.sal;
-  return { dayNums, weeks, emp, own, ownP, abW, abN, tot };
+  return { dayNums, weeks, emp, own, ownP, abW, abN, tot, svc };
 }
 
 /* ---------- views ---------- */
@@ -876,6 +879,15 @@ function wkAuto(m, i, c) { // income and Others from the daily records, Salary f
   const w = c.weeks[i] || {}, owed = sum(Object.values(((m.payroll || [])[i] || {}).sal || {}));
   const by = Object.fromEntries(Object.values(OTH).map(f => [f, w[f] || 0]));
   return { cash: w.cash || 0, gcash: w.gcash || 0, bank: w.bank || 0, sal: owed || w.sal || 0, ...by, oth: w.exp || 0 };
+}
+function serviceTable(c) { // sales not split into Grooming / Boarding are shown, never guessed
+  const s = c.svc, rest = c.tot.sales - s.groomAmt - s.boardAmt;
+  return `<table><tr><th>Grooming and boarding</th><th class="n">Number</th><th class="n">Amount</th></tr>
+  <tr><td>Grooming</td><td class="n">${s.groom}</td><td class="n">${fmt(s.groomAmt)}</td></tr>
+  <tr><td>Boarding</td><td class="n">${s.board}</td><td class="n">${fmt(s.boardAmt)}</td></tr>
+  ${Math.abs(rest) > 0.01 ? `<tr><td>Not marked as grooming or boarding</td><td></td><td class="n">${fmt(rest)}</td></tr>` : ""}
+  <tr class="tot"><td>TOTAL</td><td class="n">${s.groom + s.board}</td><td class="n">${fmt(c.tot.sales)}</td></tr></table>` +
+    (s.noCount ? `<div class="note"><b>Check:</b> ${s.noCount} day(s) with sales have no number of grooms or boarding entered, so the numbers above may be too low.</div>` : "");
 }
 function salaryTable(m, c) { // from the daily Salary rows; a month without any shows the salary owed typed in Records
   const owed = c.weeks.map((w, i) => ((m.payroll || [])[i] || {}).sal || {}), daily = c.tot.sal > 0, pay = daily ? c.weeks.map(w => w.pay) : owed;
@@ -1014,7 +1026,7 @@ function renderReport() {
   <tr><td>Less: Salaries</td><td class="n">${fmt(T.sal)}</td></tr>
   <tr class="tot"><td>Net after expenses and salaries</td><td class="n">${nc(wkNet)}</td></tr>
   <tr><td>Owner contributions (abono)${c.own.length ? ": " + c.own.map(n => `${esc(n)} ${fmt(c.abN[n])}`).join(" + ") : ""}</td><td class="n">${fmt(T.abono)}</td></tr>
-  <tr class="tot"><td>Net after owner contributions (abono)</td><td class="n">${nc(wkNet + T.abono)}</td></tr></table>`;
+  <tr class="tot"><td>Net after owner contributions (abono)</td><td class="n">${nc(wkNet + T.abono)}</td></tr></table>` + serviceTable(c);
   const SS = m.shareSent || [], sent = n => sum(SS.filter(x => x.name === n).map(x => x.amount));
   h += `<table><tr><th>Co-owner share of net after expenses and salaries</th><th class="n">Share</th><th class="n">Amount</th><th class="n">Sent</th><th class="n">Not yet sent</th></tr>` +
     sharesOf(m).map(([n, pc]) => `<tr><td>${n}</td><td class="n">${pc}%</td><td class="n">${nc(wkNet * pc / 100)}</td><td class="n">${fmt(sent(n))}</td><td class="n">${nys(wkNet * pc / 100 - sent(n))}</td></tr>`).join("") + `</table>` +
