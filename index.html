@@ -82,7 +82,7 @@
   .side { max-height:85vh; overflow:auto; position:sticky; top:8px; }
   .side table { font-size:13px; } .side tr[data-d] { cursor:pointer; } .side tr[data-d]:hover td { background:var(--hover); } .side tr.new td { background:rgb(60 224 179 / .16); }
   @media (min-width:901px) { #vPaste .split { grid-template-columns:minmax(0,3fr) minmax(0,2fr); } }
-  @media (max-width:900px) { .split { grid-template-columns:1fr; } .side { position:static; max-height:none; } }
+  @media (max-width:900px) { .split { grid-template-columns:minmax(0,1fr); } .side { position:static; max-height:none; } }
   .wk { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:8px 0; border-bottom:1px solid var(--line); }
   .wk input, .wk button { min-height:44px; }
   dialog { background:var(--sheet); -webkit-backdrop-filter:var(--blur); backdrop-filter:var(--blur); box-shadow:var(--shine); color:var(--ink); border:1px solid var(--line); border-radius:26px; padding:18px; width:min(560px, 92vw); }
