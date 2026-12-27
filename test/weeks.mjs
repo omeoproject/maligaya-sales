@@ -53,3 +53,9 @@ const old = svcOf({ 1: split, 2: { cash: 90, gcash: 0, bank: 0, exp: 0 } });
 assert.match(rows(old).join(), /Not marked as grooming or boarding\|\|90\|/, "an unsplit day is shown, not guessed");
 assert.match(old, /Check:<\/b> 1 day/, "a day with sales but no numbers is flagged");
 console.log("weeks: Grooming and boarding totals OK");
+
+// Dashboard: the daily chart always reaches the highest day
+const { axisTop } = new Function(`${pick(/function axisTop[\s\S]*?\n}/)} return { axisTop };`)();
+assert.deepEqual([0, 3, 4, 1150, 2000, 2001, 9999].map(axisTop), [4, 4, 4, 2000, 2000, 4000, 20000], "round chart top");
+for (let v = 1; v < 50000; v += 37) assert.ok(axisTop(v) >= v, "no bar is cut off");
+console.log("dashboard: chart scale OK");
