@@ -1364,7 +1364,7 @@ document.getElementById("btnSumTpl").onclick = () => {
     [...tb.rows].forEach(r => {
       const cs = [...r.cells].filter((_, i) => !hid[i]), head = cs[0].tagName === "TH", bold = head || r.className === "tot";
       const lines = cs.map((c, i) => head || i === 0 && !ed && !/^[A-Z][a-z]{2} \d/.test(c.textContent) ? wrap(c.textContent.replace(/(\(abono\)): .*/, "$1"), i ? ow : first, 8) : []); // week and day dates stay empty, to be typed
-      const h = 9 * Math.max(...lines.map(l => l.length), ed && !head ? wrap(cs[0].textContent, first, 8).length : 0) + (head ? 6 : 7);
+      const h = 9 * Math.max(1, ...lines.map(l => l.length), ed && !head ? wrap(cs[0].textContent, first, 8).length : 0) + (head ? 6 : 7);
       room(h);
       cs.forEach((c, i) => {
         const x = M + (i ? first + (i - 1) * ow : 0), w = i ? ow : first;
