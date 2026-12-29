@@ -1,93 +1,46 @@
 "use strict";
 import html from "../index.html";
+import home from "../home.html";
+import admin from "../admin.html";
 import { putMonth, deleteMonth } from "./months.js";
 import { putShare, getShare, deleteShare, sharePage } from "./shares.js";
+import { SHOPS, PAGES, PERMS, json, can, maxBytes, sessionUser, login, logout, adminApi, allowed, log, actionText, monthDiff, onlyAdds, diffText, safeRecords } from "./users.js";
 
-const DOC_MAX = 5000000, DOC_PART = 1000000; // bytes; a D1 row holds 2 MB, so a file is stored in parts
+const DOC_PART = 1000000; // bytes; a D1 row holds 2 MB, so a file is stored in parts
 const DOC_TYPES = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
-const DAYS30 = 30 * 24 * 3600;
-const enc = new TextEncoder();
-const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-const json = (o, status = 200, headers = {}) =>
-  new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers } });
+const PERM_NAME = Object.fromEntries(PERMS);
+const page = body => new Response(body, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 
-// ADMIN_HASH secret looks like "iterations:salt:hash" (see scripts/make-hash.mjs)
-async function pbkdf2(password, salt, iterations) {
-  const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
-  return new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations, hash: "SHA-256" }, key, 256));
-}
-function same(a, b) {
-  if (a.length !== b.length) return false;
-  let d = 0; for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i];
-  return d === 0;
-}
-async function passwordOk(password, stored) {
-  const [it, salt, hash] = stored.split(":");
-  return same(await pbkdf2(password, unb64(salt), +it), unb64(hash));
-}
-
-const hmac = async (secret, msg) => {
-  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(msg)));
-};
-async function makeCookie(env) {
-  const exp = Math.floor(Date.now() / 1000) + DAYS30;
-  const sig = b64(await hmac(env.SESSION_SECRET, "admin." + exp));
-  return `session=${exp}.${encodeURIComponent(sig)}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${DAYS30}`;
-}
-async function loggedIn(req, env) {
-  const m = /(?:^|;\s*)session=(\d+)\.([^;]+)/.exec(req.headers.get("Cookie") || "");
-  if (!m || +m[1] < Date.now() / 1000) return false;
-  return same(await hmac(env.SESSION_SECRET, "admin." + m[1]), unb64(decodeURIComponent(m[2])));
-}
-
-export default {
-  async fetch(req, env) {
-    const url = new URL(req.url), path = url.pathname, method = req.method;
-
-    if (!path.startsWith("/api/")) {
-      const s = /^\/r\/([a-f0-9]{32})$/.exec(path); // a shared monthly report, open to anyone who has the link
-      if (s && method === "GET") return sharePage(env.DB, s[1], /<style>[\s\S]*?<\/style>/.exec(html)[0]);
-      if (path !== "/") return new Response("Not found", { status: 404 });
-      return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
-    }
-
-    if (path === "/api/login" && method === "POST") {
-      let b; try { b = await req.json(); } catch (e) { b = {}; }
-      // always run the hash so a wrong username takes as long as a wrong password
-      const ok = await passwordOk(String(b.password || ""), env.ADMIN_HASH);
-      if (!ok || b.username !== "admin") return json({ error: "Wrong username or password." }, 401);
-      return json({ ok: true }, 200, { "Set-Cookie": await makeCookie(env) });
-    }
-    if (path === "/api/logout" && method === "POST")
-      return json({ ok: true }, 200, { "Set-Cookie": "session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0" });
-
-    if (!(await loggedIn(req, env))) return json({ error: "Please sign in." }, 401);
-
+// One shop's records. env.DB is that shop's own database, u the signed-in user (already checked by allowed()).
+async function shopApi(req, env, path, url, u, note) {
+    const method = req.method;
     if (path === "/api/state" && method === "GET") {
-      const { results } = await env.DB.prepare("SELECT ym, data, rev FROM months").all();
+      const { results } = ["dash", "add", "records", "report"].some(k => can(u, k)) ? await env.DB.prepare("SELECT ym, data, rev FROM months").all() : { results: [] };
       const months = {}, revs = {}; for (const r of results) { months[r.ym] = JSON.parse(r.data); revs[r.ym] = r.rev; }
       const emp = await env.DB.prepare("SELECT name FROM employees ORDER BY name").all();
       const ty = await env.DB.prepare("SELECT name FROM expense_types ORDER BY name").all();
       const bk = await env.DB.prepare("SELECT name FROM banks ORDER BY rowid").all(); // in the order the owner added them
-      return json({ months, revs, employees: emp.results.map(r => r.name), expenseTypes: ty.results.map(r => r.name), banks: bk.results.map(r => r.name) });
+      return json({ me: { username: u.username, admin: u.admin, shops: u.shops, perms: u.perms }, months, revs, employees: emp.results.map(r => r.name), expenseTypes: ty.results.map(r => r.name), banks: bk.results.map(r => r.name) });
     }
     if (path === "/api/employees" && method === "PUT") {
       let names; try { names = await req.json(); } catch (e) { names = null; }
       if (!Array.isArray(names) || names.length > 100 || names.some(n => typeof n !== "string" || !n.trim() || n.length > 60)) return json({ error: "Bad employee list." }, 400);
+      if (!u.admin && names.some(n => /[<>"]/.test(n))) return json({ error: "Please leave out < > and quotes." }, 400);
       await env.DB.batch([env.DB.prepare("DELETE FROM employees"), ...[...new Set(names.map(n => n.trim()))].map(n => env.DB.prepare("INSERT INTO employees (name) VALUES (?1)").bind(n))]);
       return json({ ok: true });
     }
     if (path === "/api/expense-types" && method === "PUT") {
       let names; try { names = await req.json(); } catch (e) { names = null; }
       if (!Array.isArray(names) || names.length > 50 || names.some(n => typeof n !== "string" || !n.trim() || n.length > 40)) return json({ error: "Bad expense type list." }, 400);
+      if (!u.admin && names.some(n => /[<>"]/.test(n))) return json({ error: "Please leave out < > and quotes." }, 400);
       await env.DB.batch([env.DB.prepare("DELETE FROM expense_types"), ...[...new Set(names.map(n => n.trim()))].map(n => env.DB.prepare("INSERT INTO expense_types (name) VALUES (?1)").bind(n))]);
       return json({ ok: true });
     }
     if (path === "/api/banks" && method === "PUT") {
       let names; try { names = await req.json(); } catch (e) { names = null; }
       if (!Array.isArray(names) || names.length > 50 || names.some(n => typeof n !== "string" || !n.trim() || n.length > 40)) return json({ error: "Bad bank list." }, 400);
+      if (!u.admin && names.some(n => /[<>"]/.test(n))) return json({ error: "Please leave out < > and quotes." }, 400);
       await env.DB.batch([env.DB.prepare("DELETE FROM banks"), ...[...new Set(names.map(n => n.trim()))].map(n => env.DB.prepare("INSERT INTO banks (name) VALUES (?1)").bind(n))]);
       return json({ ok: true });
     }
@@ -97,7 +50,11 @@ export default {
     if (m && method === "PUT") {
       const rev = url.searchParams.get("rev") || "";
       const body = await req.text();
-      try { if (!JSON.parse(body).days) throw 0; } catch (e) { return json({ error: "Bad month data." }, 400); }
+      let now; try { now = JSON.parse(body); if (!now.days) throw 0; } catch (e) { return json({ error: "Bad month data." }, 400); }
+      if (!u.admin && !safeRecords(now)) return json({ error: "Bad month data." }, 400);
+      const old = await env.DB.prepare("SELECT data FROM months WHERE ym = ?1").bind(m[1]).first(), diff = monthDiff(old && JSON.parse(old.data), now);
+      if (!can(u, "edit") && !can(u, "backupLoad") && !onlyAdds(diff)) return json({ error: "Your account can only add new days." }, 403);
+      note.text = diffText(m[1], diff);
       if (url.searchParams.has("from") && !/^[a-f0-9]{8}$/.test(rev)) return json({ error: "Bad month data." }, 400);
       return await putMonth(env.DB, m[1], body, from, rev) ? json({ ok: true }) : stale();
     }
@@ -137,6 +94,7 @@ export default {
     if (f && method === "PUT" && f[2]) {
       const part = +f[3], data = await req.text();
       if (part > 12 || !data || data.length > 1100000) return json({ error: "Bad file part." }, 400);
+      if ((part * 1000000 + data.length) * 0.75 > maxBytes(u) + 3) return json({ error: "That file is too big." }, 413); // base64 is 4/3 of the file; the page sends parts of 1000000
       const name = (url.searchParams.get("name") || "file").slice(0, 100), type = url.searchParams.get("type") || "", kind = ["expense", "other"].includes(url.searchParams.get("kind")) ? url.searchParams.get("kind") : "income";
       await env.DB.prepare("INSERT OR REPLACE INTO files (id, part, day, name, type, data, kind) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)").bind(f[2], part, f[1], part ? null : name, part ? null : type, data, kind).run();
       return json({ ok: true });
@@ -169,7 +127,7 @@ export default {
       if (!DOC_TYPES[ext]) return json({ error: "Only PDF, JPG, PNG and DOCX files can be uploaded." }, 400);
       const bytes = await req.arrayBuffer();
       if (!bytes.byteLength) return json({ error: "That file is empty." }, 400);
-      if (bytes.byteLength > DOC_MAX) return json({ error: `That file is too big. The limit is ${DOC_MAX / 1e6} MB per file.` }, 413);
+      if (bytes.byteLength > maxBytes(u)) return json({ error: `That file is too big. The limit is ${maxBytes(u) / 1024 / 1024} MB per file.` }, 413);
       const id = crypto.randomUUID().replace(/-/g, "");
       const b = new Uint8Array(bytes), parts = [];
       for (let i = 0; i < b.length; i += DOC_PART) { // btoa in small slices: spreading 1 MB into fromCharCode overflows the stack
@@ -236,5 +194,40 @@ export default {
       return json({ ok: true });
     }
     return json({ error: "Not found." }, 404);
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url), path = url.pathname, method = req.method;
+    const DBS = { francisco: env.DB_FRANCISCO, maligaya: env.DB, minuyan: env.DB_MINUYAN };
+    if (path === "/") return page(home);
+    if (path === "/admin") return page(admin);
+    if (path === "/api/login" && method === "POST") return login(req, env);
+    if (path === "/api/logout" && method === "POST") return logout(req, env);
+    if (path === "/api/me") { const u = await sessionUser(req, env); return u ? json({ username: u.username, admin: u.admin, shops: u.shops }) : json({ error: "Please sign in." }, 401); }
+    if (path.startsWith("/api/admin/")) {
+      const u = await sessionUser(req, env);
+      return !u ? json({ error: "Please sign in." }, 401) : u.admin ? adminApi(req, env, u, path, url) : json({ error: "Only the admin can do this." }, 403);
+    }
+    // a shared monthly report, open to anyone who has the link; links made before there were three shops have no shop name
+    const s = /^\/(?:(francisco|maligaya|minuyan)\/)?r\/([a-f0-9]{32})$/.exec(path), shared = s && (s[1] || "maligaya");
+    if (s && method === "GET") return sharePage(DBS[shared], s[2], /<style>[\s\S]*?<\/style>/.exec(html)[0], SHOPS[shared]);
+
+    const [, shop, sub] = /^\/(francisco|maligaya|minuyan)(\/.*)?$/.exec(path) || [];
+    if (!shop) return new Response("Not found", { status: 404 });
+    if (!sub) return Response.redirect(url.origin + "/" + shop + "/", 302); // the page's own addresses are relative to /shop/
+    if (sub === "/") return page(html);
+    if (!sub.startsWith("/api/")) return new Response("Not found", { status: 404 });
+    const u = await sessionUser(req, env);
+    if (!u) return json({ error: "Please sign in." }, 401);
+    if (!u.shops.includes(shop) || !await allowed(u, method, sub, DBS[shop])) return json({ error: "Your account is not allowed to do this." }, 403);
+    if (sub === "/api/ping") { // keeps "online now" right; with a page name it is also listed
+      const name = PAGES[url.searchParams.get("page")];
+      if (name && can(u, name)) await log(env, u, shop, "Opened " + PERM_NAME[name]);
+      return json({ ok: true });
+    }
+    const note = {}, res = await shopApi(req, { DB: DBS[shop] }, sub, url, u, note), text = note.text || actionText(method, sub, url);
+    if (res.ok && text) await log(env, u, shop, text).catch(() => {}); // the change is saved already, so a failed log line must not look like a failed save
+    return res;
   },
 };

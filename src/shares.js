@@ -6,10 +6,10 @@ export async function putShare(DB, ym, html) { // sharing a month again keeps it
 export const getShare = async (DB, ym) => (await DB.prepare("SELECT token FROM shares WHERE ym = ?1").bind(ym).first())?.token ?? null;
 export const deleteShare = (DB, ym) => DB.prepare("DELETE FROM shares WHERE ym = ?1").bind(ym).run();
 
-export async function sharePage(DB, token, style) { // style = the app's own <style>, so the shared report looks and prints the same
+export async function sharePage(DB, token, style, shop = "Maligaya") { // style = the app's own <style>, so the shared report looks and prints the same
   const r = await DB.prepare("SELECT html FROM shares WHERE token = ?1").bind(token).first();
   const body = r ? `<div id="report" class="report">${r.html}</div>` : "<p>This link is no longer available. Please ask the owner for a new one.</p>";
-  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Maligaya Sales Report</title>${style}<style>:root{color-scheme:light}body{background:#fff;color:#000}.report{border:0}</style></head><body>${body}</body></html>`, {
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${shop} Sales Report</title>${style}<style>:root{color-scheme:light}body{background:#fff;color:#000}.report{border:0}</style></head><body>${body}</body></html>`, {
     status: r ? 200 : 404,
     headers: {
       "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer",

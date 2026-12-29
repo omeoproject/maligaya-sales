@@ -1,4 +1,4 @@
-name = "maligaya-sales"
+name = "noahsbark"
 main = "src/worker.js"
 compatibility_date = "2026-04-01"
 # No routes / custom_domain: the app lives on the free workers.dev address.
@@ -8,8 +8,28 @@ workers_dev = true
 [assets]
 directory = "static"
 
+# Maligaya: the original database, kept as it was.
 [[d1_databases]]
 binding = "DB"
 database_name = "maligaya-sales"
 database_id = "390ddaec-80e5-431d-b6ac-a5bd8af9d9a1"
 migrations_dir = "migrations"
+
+[[d1_databases]]
+binding = "DB_FRANCISCO"
+database_name = "noahsbark-francisco"
+database_id = "eae10dc5-3ddd-4af7-bb4a-806a96d624f4"
+migrations_dir = "migrations"
+
+[[d1_databases]]
+binding = "DB_MINUYAN"
+database_name = "noahsbark-minuyan"
+database_id = "988c57c3-06c8-46a4-bea3-3bb6123eb867"
+migrations_dir = "migrations"
+
+# Sign-ins, roles and activity for all shops. No sales records.
+[[d1_databases]]
+binding = "USERS"
+database_name = "noahsbark-users"
+database_id = "128a2e88-e896-4cb8-99a0-647b0248d04d"
+migrations_dir = "migrations-users"

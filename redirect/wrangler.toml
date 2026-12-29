@@ -1,0 +1,5 @@
+# Deployed once by hand, after the new address works: npx wrangler deploy -c redirect/wrangler.toml
+name = "maligaya-sales"
+main = "worker.js"
+compatibility_date = "2026-04-01"
+workers_dev = true
