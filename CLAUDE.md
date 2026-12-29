@@ -1,9 +1,10 @@
-# CLAUDE.md: Maligaya Sales System
+# CLAUDE.md: Noah's Bark Sales System (Francisco, Maligaya, Minuyan)
 
 ## What this is
 A single-file web app (`index.html`) that turns the owner's pasted daily sales notes into a printable monthly report.
 The page runs in the browser. Since 2026-11-29 it is hosted on Cloudflare Workers with D1 storage
-(https://maligaya-sales.omeodev8.workers.dev), so the owner and the business partner share one set of records.
+(https://noahsbark.omeodev8.workers.dev; the old address maligaya-sales.omeodev8.workers.dev redirects there, see `redirect/`).
+Three shops, each with its own D1 database at `/francisco/`, `/maligaya/` and `/minuyan/`. Maligaya keeps the original database.
 Deploy with Wrangler (see `README.md`). The old GitHub Pages site (https://omeoproject.github.io/maligaya-sales/)
 is retired and holds no data.
 
@@ -12,17 +13,19 @@ A small shop owner who reports sales on the 1st of every month. Not a developer.
 big buttons, plain English. Currency is Philippine peso (PHP).
 
 ## Files
-- `index.html`: the whole front end (HTML + CSS + JS in one file). Keep it that way.
-- `src/worker.js`: the Worker. Serves `index.html`, the login, and the JSON API.
-- `migrations/`: D1 schema. `wrangler.toml`: Worker config (name `maligaya-sales`, no custom domain).
+- `index.html`: the whole sales app (HTML + CSS + JS in one file). Keep it that way. Its server addresses are relative (`api/...`), so it uses the shop in the page address.
+- `home.html`: the front page (3 shops, sign-in). `admin.html`: users, roles, activity, admin account.
+- `src/users.js`: sign-in, users, the list of roles, what each role allows (`allowed()`, anything not listed is refused), activity. A new API route needs a line there.
+- `src/worker.js`: the Worker. Serves the pages and each shop's JSON API.
+- `migrations/`: schema of every shop database. `migrations-users/`: sign-ins and activity. `npm run db:migrate` applies all four. `wrangler.toml`: Worker config (name `noahsbark`, no custom domain).
 - `scripts/`: `make-hash.mjs` (password hash) and `import-data.mjs` (one-time data import).
 - `README.md`: short public description.
 
 ## Data privacy (important)
 - The repo and the live site are PUBLIC. Never commit real sales, salary, employee or owner data.
-- Records live in the Cloudflare D1 database, behind a login (user `admin`, shared by the owner and partner). The old AES `LOCKED` build and `localStorage` are gone.
+- Records live in Cloudflare D1, one database per shop, behind a login. One admin account opens all shops and creates the other users. The old AES `LOCKED` build and `localStorage` are gone.
 - Never commit the password, the `ADMIN_HASH` or `SESSION_SECRET` values, `.dev.vars`, or `import.sql`. Secrets go through `wrangler secret put`.
-- The one exception to the login: a month's report the owner shares (`/r/<token>`, table `shares`). It serves a saved copy of the report only, never the records.
+- The one exception to the login: a month's report the owner shares (`/<shop>/r/<token>`, table `shares`; old `/r/<token>` links open Maligaya). It serves a saved copy of the report only, never the records.
 - Records may only be sent to this app's own Worker API. Never upload them anywhere else.
 - Don't add analytics, trackers, or external scripts/fonts.
 
@@ -66,7 +69,7 @@ the week ends; no weekly sales tables) and Weekly (week by week tables only).
 - Escape any user text inserted into HTML (`esc()`).
 
 ## Do not
-- Do not add more services, accounts or databases beyond the Worker, D1 and the single admin login, without asking.
+- Do not add more services, accounts or databases beyond the Worker and the four D1 databases (3 shops, users), without asking.
 - Do not give financial advice; the app only totals what was entered.
 - Do not guess missing numbers. Show a warning and let the user fix it in Records.
 
