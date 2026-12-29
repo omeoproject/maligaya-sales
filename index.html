@@ -240,7 +240,7 @@
     <button id="navPaste"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Add Sales</button>
     <button id="navPm"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 12l3 3 5-6"/></svg>Payments</button>
     <button id="navRecords"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Records</button>
-    <button id="navReport"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>Monthly Report</button>
+    <button id="navReport"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/></svg>Reports</button>
     <button id="navEmp"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Setups</button>
     <button id="navDocs"><svg viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v11H3z"/></svg>Documents</button>
     <button id="navCx"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>Co-owner Expenses</button>
@@ -265,7 +265,7 @@
 
 <!-- PASTE -->
 <section id="vPaste"><div class="split"><div>
-  <div class="card help" id="firstHelp"><b>How it works</b><ol><li>Type one day below, or paste your sales notes.</li><li>Press Check and read the message.</li><li>Press Confirm. Then open Dashboard or Monthly Report.</li></ol></div>
+  <div class="card help" id="firstHelp"><b>How it works</b><ol><li>Type one day below, or paste your sales notes.</li><li>Press Check and read the message.</li><li>Press Confirm. Then open Dashboard or Reports.</li></ol></div>
   <div class="card fm">
     <b>Add one day</b>
     <p class="muted">Pick a date. If that day is already saved, its numbers appear so you can correct them. You can also change any day later in Records.</p>
@@ -367,6 +367,11 @@
 
 <!-- REPORT -->
 <section id="vReport" class="hidden">
+  <p class="no-print"><label><b>Report</b> <select id="repKind">
+    <option value="full">Full report (the old one)</option>
+    <option value="month">Monthly report (1st to end of month)</option>
+    <option value="week">Weekly report</option></select></label></p>
+  <p class="muted no-print" id="repHelp"></p>
   <p class="no-print"><button class="primary big" id="btnPrint">Print / Save as PDF</button>
   <button class="big" id="btnSumImg">Download summary (image)</button>
   <button class="big" id="btnSumTpl">Download as template (fillable PDF, no values)</button>
@@ -825,7 +830,20 @@ function ownWeeks() { // stores the weeks in use as this month's own list
   return m;
 }
 function editWeeks(fn) { fn(ownWeeks()); save(); renderRecords(); }
-function compute(k) {
+// Weeks whose LAST day is in month k, also when they are saved in the month before or after. The Monthly report counts a week's salary there.
+function salaryWeeks(k) {
+  const { y, mo } = keyParts(k), dim = daysIn(k);
+  return [-1, 0, 1].flatMap(sh => {
+    const j = keyOf(y, mo + sh), mj = state.months[j]; if (!mj) return [];
+    const off = sh < 0 ? -daysIn(j) : sh > 0 ? dim : 0, rs = effRanges(j);
+    return compute(j).weeks.map((w, i) => ({ label: w.label, pay: w.pay, pr: (mj.payroll || [])[i] || { sal: {}, abono: {} }, end: off + (rs[i] ? rs[i].b : daysIn(j)) }));
+  }).filter(w => w.end >= 1 && w.end <= dim);
+}
+function salaryOf(ws) { // what salaryTable() needs, for these weeks only: the daily Salary rows, else the salary owed
+  const tot = f => sum(ws.flatMap(w => Object.values(f(w)))), daily = tot(w => w.pay);
+  return { m: { payroll: ws.map(w => w.pr) }, c: { weeks: ws, emp: [...new Set(ws.flatMap(w => Object.keys(w.pr.sal)))], tot: { sal: daily } }, sal: daily || tot(w => w.pr.sal) };
+}
+function compute(k, cal) { // cal = Monthly report: days 1 to 31 only, and the salary of salaryWeeks()
   const m = state.months[k];
   const dayNums = Object.keys(m.days).map(Number).sort((a, b) => a - b);
   let nWeeks = Math.max((m.ranges || []).length, (m.payroll || []).length, 1);
@@ -833,26 +851,27 @@ function compute(k) {
   const abDay = a => (a.date || "").slice(0, 7) === k ? +a.date.slice(8) : 1; // contribution's day in this month
   (m.abonos || []).forEach(a => { nWeeks = Math.max(nWeeks, weekOf(k, abDay(a)) + 1); });
   const weeks = Array.from({ length: nWeeks }, (_, i) => ({ label: weekLabel(k, i), cash: 0, gcash: 0, bank: 0, exp: 0, sal: 0, abono: 0, othCash: 0, othGcash: 0, othBank: 0, pay: {} })); // pay: daily Salary rows per employee
-  const lent = lentDays(k);
+  const lent = cal ? new Set() : lentDays(k), sw = cal ? salaryWeeks(k) : [];
   const svc = { groom: 0, board: 0, groomAmt: 0, boardAmt: 0, noCount: 0 }; // grooming and boarding, from the same days as the sales
   const addSvc = r => { svc.groom += r.groom || 0; svc.board += r.board || 0; svc.groomAmt += sum(r.groomPay || []); svc.boardAmt += sum(r.boardPay || []);
     if (r.cash + r.gcash + r.bank && r.groom === undefined && r.board === undefined) svc.noCount++; };
   const addDay = (w, r) => { addSvc(r); w.cash += r.cash; w.gcash += r.gcash; w.bank += r.bank; w.exp += r.exp; w.sal += catsOf(r).salary; // salary = the day's Salary rows
     exOf(r).forEach(x => { if (x.t === "salary") { const n = x.e || "No name"; w.pay[n] = (w.pay[n] || 0) + x.v; } else if (OTH[x.s]) w[OTH[x.s]] += x.v; }); };
-  xdays(k).forEach(x => addDay(weeks[x.w], x.rec));
+  if (!cal) xdays(k).forEach(x => addDay(weeks[x.w], x.rec));
   dayNums.filter(d => !lent.has(d)).forEach(d => addDay(weeks[weekOf(k, d)], m.days[d]));
   const emp = [], own = [], ownP = [], abW = weeks.map(() => ({})), abN = {};
   const addAb = (i, n, v) => { if (!weeks[i]) return; if (!own.includes(n)) own.push(n); weeks[i].abono += v; abW[i][n] = (abW[i][n] || 0) + v; abN[n] = (abN[n] || 0) + v; };
   (m.payroll || []).forEach((p, i) => {
     Object.keys(p.sal).forEach(n => { if (!emp.includes(n)) emp.push(n); });
-    Object.keys(p.abono).forEach(n => { if (!ownP.includes(n)) ownP.push(n); addAb(i, n, p.abono[n]); });
+    Object.keys(p.abono).forEach(n => { if (!ownP.includes(n)) ownP.push(n); if (!cal) addAb(i, n, p.abono[n]); });
   });
+  sw.forEach(w => Object.keys(w.pr.abono).forEach(n => addAb(0, n, w.pr.abono[n])));
   (m.abonos || []).concat(ownRows(m, k)).forEach(a => addAb(weekOf(k, abDay(a)), a.name, a.amount));
   const T = f => sum(weeks.map(w => w[f]));
-  const tot = { cash: T("cash"), gcash: T("gcash"), bank: T("bank"), exp: T("exp"), sal: T("sal"), abono: T("abono") };
+  const tot = { cash: T("cash"), gcash: T("gcash"), bank: T("bank"), exp: T("exp"), sal: cal ? salaryOf(sw).sal : T("sal"), abono: T("abono") };
   tot.sales = tot.cash + tot.gcash + tot.bank;
   tot.net = tot.sales - tot.exp - tot.sal;
-  return { dayNums, weeks, emp, own, ownP, abW, abN, tot, svc };
+  return { dayNums, weeks, emp, own, ownP, abW, abN, tot, svc, sw };
 }
 
 /* ---------- views ---------- */
@@ -869,7 +888,7 @@ function show(v) {
   ["Paste", "Records", "Report", "Dash", "Docs", "Emp", "Cx", "CxR", "Pm"].forEach(n => document.getElementById("v" + n).classList.toggle("hidden", n !== v));
   [["Dash", "navDash"], ["Paste", "navPaste"], ["Records", "navRecords"], ["Report", "navReport"], ["Docs", "navDocs"], ["Emp", "navEmp"], ["Cx", "navCx"], ["CxR", "navCxR"], ["Pm", "navPm"]].forEach(([n, id]) => document.getElementById(id).classList.toggle("on", n === v));
   movePill(false);
-  document.getElementById("pageTitle").textContent = { Dash: "Dashboard", Paste: "Add Sales", Records: "Records", Report: "Monthly Report", Docs: "Documents", Emp: "Setups", Cx: "Co-owner Expenses", CxR: "Co-owner Report", Pm: "Payments" }[v];
+  document.getElementById("pageTitle").textContent = { Dash: "Dashboard", Paste: "Add Sales", Records: "Records", Report: "Reports", Docs: "Documents", Emp: "Setups", Cx: "Co-owner Expenses", CxR: "Co-owner Report", Pm: "Payments" }[v];
   document.querySelector(".tools").classList.toggle("hidden", ["Docs", "Emp", "Cx", "CxR", "Pm"].includes(v));
   if (v === "Cx" || v === "CxR") loadCx();
   if (v === "Pm") loadPm();
@@ -1119,15 +1138,25 @@ function warnList(k) {
   return out;
 }
 
+const REPS = { // [help text, file name ending]
+  full: ["Everything in one report: month totals, weekly tables, salary and daily log. A week that crosses into another month brings its days with it.", ""],
+  month: ["Sales and expenses from the 1st to the last day of the month only. A week's salary is included when the week ENDS in this month.", " (Monthly)"],
+  week: ["Only the week by week tables: sales, check against the daily log, owner contributions and salary.", " (Weekly)"] };
+const repFile = () => `Maligaya Sales Report ${MONFULL[keyParts(current).mo]} ${keyParts(current).y}${REPS[$("repKind").value][1]}`;
 function renderReport() {
-  const el = document.getElementById("report");
+  const el = document.getElementById("report"), kind = $("repKind").value, cal = kind === "month", wk = kind === "week";
+  $("repHelp").textContent = REPS[kind][0];
+  $("btnSumImg").classList.toggle("hidden", wk); // the weekly report has no summary box
   renderShare();
   if (!current) { el.innerHTML = "<p>No records yet. Paste your notes first.</p>"; return; }
-  const m = state.months[current], c = compute(current), p = keyParts(current), T = c.tot;
+  const m = state.months[current], c = compute(current, cal), p = keyParts(current), T = c.tot;
   const today = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
   const wkNet = c.tot.net; // daily records decide the money; the Weeks table is only for comparing
-  let h = `<div id="sumBox"><img class="rlogo" src="${LOGO}" alt="Noah's Bark Pet Grooming"><h1>Maligaya Sales Report: ${MONFULL[p.mo]} ${p.y}</h1>
-  <div class="sub">Report date: ${today} &nbsp;|&nbsp; Amounts in PHP</div>
+  const head = `<img class="rlogo" src="${LOGO}" alt="Noah's Bark Pet Grooming"><h1>Maligaya Sales Report: ${MONFULL[p.mo]} ${p.y}</h1>
+  <div class="sub">Report date: ${today} &nbsp;|&nbsp; Amounts in PHP${cal ? ` &nbsp;|&nbsp; Monthly report: ${MONFULL[p.mo]} 1-${daysIn(current)}` : wk ? " &nbsp;|&nbsp; Weekly report" : ""}</div>`;
+  let h = head;
+  if (!wk) {
+  h = `<div id="sumBox">${head}
 
   <h2>Monthly Summary</h2>
   <table><tr><th>Sales by payment type</th><th class="n">Amount</th></tr>
@@ -1149,7 +1178,9 @@ function renderReport() {
   h += `</div>`; // end of #sumBox (the downloadable image)
   if (T.net < 0 && T.abono > 0) h += `<div class="note">The net is negative because salaries and expenses were more than sales. ${T.net + T.abono >= 0 ? "The owner contributions (abono) covered the gap." : "The owner contributions (abono) covered part of the gap."}</div>`;
   else if (T.net < 0) h += `<div class="note">The net is negative because salaries and expenses were more than sales.</div>`;
+  }
 
+  if (!cal) {
   h += `<h2>Weekly Sales Record</h2><table><tr><th>Week</th><th class="n">Cash</th><th class="n">GCash</th><th class="n">Bank</th><th class="n">Expenses</th><th class="n">Salary</th><th class="n">Total Expenses</th><th class="n">Total sales</th><th class="n">Owner contrib. (abono)</th><th class="n">Net before abono</th><th class="n">Cash on hand</th><th class="n">Remaining to transfer</th></tr>` +
     c.weeks.map((w, i) => { const x = wkOf(m, i, c), s = x.cash + x.gcash + x.bank, ca = chrSal(m, current)[i] || 0; return `<tr><td>${esc(w.label)}</td><td class="n">${fmt(x.cash)}</td><td class="n">${fmt(x.gcash)}</td><td class="n">${fmt(x.bank)}</td><td class="n">${fmt(x.exp)}</td><td class="n">${fmt(x.sal)}</td><td class="n">${fmt(x.exp + x.sal)}</td><td class="n">${fmt(s)}</td><td class="n">${fmt(w.abono)}</td><td class="n">${nc(s - x.exp - x.sal)}</td><td class="n">${nc(x.coh)}</td><td class="n">${nc(x.sal - x.coh - ca)}</td></tr>`; }).join("") +
     (() => { const X = c.weeks.map((w, i) => wkOf(m, i, c)), t = k => sum(X.map(x => x[k])), s = t("cash") + t("gcash") + t("bank");
@@ -1168,20 +1199,25 @@ function renderReport() {
       return `<tr${bad ? ' style="font-weight:bold"' : ""}><td>${esc(w.label)}</td><td class="n">${fmt(wt)}</td><td class="n">${fmt(dt)}</td><td class="n">${nc(d)}</td><td class="n">${nc(x.cash - w.cash)}</td><td class="n">${nc(x.gcash - w.gcash)}</td><td class="n">${nc(x.bank - w.bank)}</td><td class="n">${fmt(x.exp + x.sal)}</td><td class="n">${fmt(w.exp + w.sal)}</td><td class="n">${nc(x.exp + x.sal - w.exp - w.sal)}</td><td>${bad ? "DIFFERENT" : "Match"}</td></tr>`; });
     h += `<h2>Weekly vs Daily Sales Check</h2><table><tr><th>Week</th><th class="n">Weekly record</th><th class="n">Daily log</th><th class="n">Difference</th><th class="n">Cash diff.</th><th class="n">GCash diff.</th><th class="n">Bank diff.</th><th class="n">Weekly expenses</th><th class="n">Daily expenses</th><th class="n">Expenses diff.</th><th>Sales result</th></tr>${dr.join("")}</table>` +
       `<div class="note">${diffs.length ? `<b>Check:</b> ${diffs.length} week(s) do not match the daily log. ${diffs.map(esc).join("; ")}. Difference = Weekly record minus Daily log.` : "All weeks match the daily log."}</div>`; }
+  }
   const best = c.weeks.reduce((a, w) => (w.cash + w.gcash + w.bank) > (a.cash + a.gcash + a.bank) ? w : a, c.weeks[0]);
   const bd = c.dayNums.reduce((a, d) => { const r = m.days[d], s = r.cash + r.gcash + r.bank; return s > a.s ? { d, s } : a; }, { d: 0, s: -1 });
-  if (T.sales > 0) h += `<div class="note">Best week: ${esc(best.label)} (${fmt(best.cash + best.gcash + best.bank)}). Best day: ${MON[p.mo]} ${bd.d} (${fmt(bd.s)}).</div>`;
+  if (T.sales > 0) h += `<div class="note">${cal ? "" : `Best week: ${esc(best.label)} (${fmt(best.cash + best.gcash + best.bank)}). `}Best day: ${MON[p.mo]} ${bd.d} (${fmt(bd.s)}).</div>`;
 
   if (c.own.length) {
-    h += `<h2>Owner Contributions (abono)</h2><table><tr><th>Week</th>${c.own.map(n => `<th class="n">${esc(n)}</th>`).join("")}<th class="n">Total</th></tr>`;
-    c.weeks.forEach((w, i) => {
+    h += `<h2>Owner Contributions (abono)</h2><table><tr><th>${cal ? "Period" : "Week"}</th>${c.own.map(n => `<th class="n">${esc(n)}</th>`).join("")}<th class="n">Total</th></tr>`;
+    if (!cal) c.weeks.forEach((w, i) => {
       h += `<tr><td>${esc(w.label)}</td>${c.own.map(n => `<td class="n">${fmt(c.abW[i][n] || 0)}</td>`).join("")}<td class="n">${fmt(w.abono)}</td></tr>`; });
     h += `<tr class="tot"><td>Month</td>${c.own.map(n => `<td class="n">${fmt(c.abN[n])}</td>`).join("")}<td class="n">${fmt(T.abono)}</td></tr></table>`;
     const AL = (m.abonos || []).concat(ownRows(m, current));
     if (AL.length) h += `<table><tr><th>Date</th><th>Name</th><th>Type</th><th>Paid to / from</th><th class="n">Amount</th><th>Note</th></tr>` +
       AL.sort((a, b) => a.date < b.date ? -1 : 1).map(a => `<tr><td>${esc(a.date)}</td><td>${esc(a.name)}</td><td>${esc(a.type)}</td><td>${esc(a.src || "")}</td><td class="n">${fmt(a.amount)}</td><td>${esc(a.note || "")}</td></tr>`).join("") + `</table>`;
   }
-  h += salaryTable(m, c);
+  if (cal) {
+    const s = salaryOf(c.sw), end = daysIn(current), rs = effRanges(current), late = compute(current).weeks.filter((w, i) => rs[i] && rs[i].b > end).map(w => w.label);
+    h += salaryTable(s.m, s.c) + `<div class="note">Salary is counted in the month where its week ends.${late.length ? ` Not included here: ${esc(late.join(", "))} (ends in the next month).` : ""}</div>`;
+  } else h += salaryTable(m, c);
+  if (!wk) {
   const EX = c.dayNums.flatMap(d => exOf(m.days[d]).map(x => ({ ...x, d })));
   const PD = EX.filter(x => x.s);
   if (PD.length) h += `<h2>Expenses paid (with source)</h2><table><tr><th>Date</th><th>Type</th><th>Account</th><th>Paid from</th><th class="n">Amount</th><th>Note</th></tr>` +
@@ -1204,10 +1240,11 @@ function renderReport() {
 
   h += `<h2 class="pb">Daily Log</h2><table><tr><th>Date</th><th class="n">Cash</th><th class="n">GCash</th><th class="n">Bank</th><th class="n">Total</th><th class="n">Expenses</th></tr>`;
   c.dayNums.forEach(d => { const r = m.days[d];
-    h += `<tr><td>${MON[p.mo]} ${d}</td><td class="n">${fmt(r.cash)}</td><td class="n">${fmt(r.gcash)}</td><td class="n">${fmt(r.bank)}</td><td class="n">${fmt(r.cash + r.gcash + r.bank)}</td><td class="n">${fmt(r.exp + catsOf(r).salary)}</td></tr>`; });
-  h += `<tr class="tot"><td>Month</td><td class="n">${fmt(T.cash)}</td><td class="n">${fmt(T.gcash)}</td><td class="n">${fmt(T.bank)}</td><td class="n">${fmt(T.sales)}</td><td class="n">${fmt(T.exp + T.sal)}</td></tr></table>`;
-  h += `<div class="note">Days not listed had no sales and no expenses. Expenses here include salary.</div>`;
-  warnList(current).concat(weekIssues(current), othIssues(m, c)).forEach(w => { h += `<div class="note"><b>Check:</b> ${esc(w)}</div>`; });
+    h += `<tr><td>${MON[p.mo]} ${d}</td><td class="n">${fmt(r.cash)}</td><td class="n">${fmt(r.gcash)}</td><td class="n">${fmt(r.bank)}</td><td class="n">${fmt(r.cash + r.gcash + r.bank)}</td><td class="n">${fmt(r.exp + (cal ? 0 : catsOf(r).salary))}</td></tr>`; });
+  h += `<tr class="tot"><td>Month</td><td class="n">${fmt(T.cash)}</td><td class="n">${fmt(T.gcash)}</td><td class="n">${fmt(T.bank)}</td><td class="n">${fmt(T.sales)}</td><td class="n">${fmt(T.exp + (cal ? 0 : T.sal))}</td></tr></table>`;
+  h += `<div class="note">Days not listed had no sales and no expenses. ${cal ? "Salary is not in this table; see Salary Breakdown." : "Expenses here include salary."}</div>`;
+  }
+  warnList(current).concat(cal ? [] : weekIssues(current).concat(othIssues(m, c))).forEach(w => { h += `<div class="note"><b>Check:</b> ${esc(w)}</div>`; });
   h += `<div class="sign"><div>Prepared by</div><div>Checked by</div></div>`;
   el.innerHTML = h;
 }
@@ -1260,9 +1297,10 @@ document.getElementById("btnDocUp").onclick = async () => {
     $("docFile").value = ""; docShow(); $("docTitle").value = ""; docMsg("Uploaded.", true); renderDocs();
   } catch (e) { docMsg("Could not upload. Use a PDF, JPG, PNG or DOCX file of at most 5 MB, and check your internet."); }
 };
+document.getElementById("repKind").onchange = renderReport;
 document.getElementById("btnPrint").onclick = () => { // the browser suggests the page title as the PDF file name
   if (!current) return window.print();
-  const old = document.title, p = keyParts(current); document.title = `Maligaya Sales Report ${MONFULL[p.mo]} ${p.y}`;
+  const old = document.title; document.title = repFile();
   window.print(); document.title = old;
 };
 async function renderShare(tok) { // shows the month's share link, if it has one; tok = already known, else the server is asked
@@ -1302,7 +1340,7 @@ document.getElementById("btnSumImg").onclick = () => { // Monthly Summary box ->
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w * S}" height="${hh * S}" viewBox="0 0 ${w} ${hh}"><foreignObject width="${w}" height="${hh}"><div xmlns="http://www.w3.org/1999/xhtml" style="background:#fff;color:#000;width:${w}px"><style>${css}</style>${new XMLSerializer().serializeToString(box)}</div></foreignObject></svg>`;
   const img = new Image();
   img.onload = () => { const cv = document.createElement("canvas"); cv.width = w * S; cv.height = hh * S; cv.getContext("2d").drawImage(img, 0, 0);
-    cv.toBlob(b => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `Maligaya Sales Report ${MONFULL[keyParts(current).mo]} ${keyParts(current).y}.png`; a.click(); URL.revokeObjectURL(a.href); }); };
+    cv.toBlob(b => { const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = `${repFile()}.png`; a.click(); URL.revokeObjectURL(a.href); }); };
   img.onerror = () => alert("Could not make the image.");
   img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 };
@@ -1362,8 +1400,8 @@ document.getElementById("btnSumTpl").onclick = () => {
   objs.forEach((o, i) => { off.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
   const xr = out.length;
   out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + off.map(o => String(o).padStart(10, "0") + " 00000 n \n").join("") + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
-  const a = document.createElement("a"), p = keyParts(current);
-  a.href = URL.createObjectURL(new Blob([out], { type: "application/pdf" })); a.download = `Maligaya Sales Report ${MONFULL[p.mo]} ${p.y} Template.pdf`; a.click(); URL.revokeObjectURL(a.href);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([out], { type: "application/pdf" })); a.download = `${repFile()} Template.pdf`; a.click(); URL.revokeObjectURL(a.href);
 };
 document.getElementById("monthSel").onchange = e => {
   justAdded = [];
@@ -1421,7 +1459,7 @@ async function confirmAdd() {
   const box = document.getElementById("pasteMsg");
   if (!r.ok) { box.innerHTML = `<div class="msg warn">${esc(r.msg)}</div>`; return; }
   box.innerHTML = `<div class="msg ok">${esc(r.msg)}</div>` + r.warns.map(w => `<div class="msg warn">${esc(w)}</div>`).join("") +
-    `<p><button class="primary big" onclick="show('Dash')">Open Dashboard</button> <button onclick="show('Records')">Review records</button> <button onclick="show('Report')">Open Monthly Report</button></p>`;
+    `<p><button class="primary big" onclick="show('Dash')">Open Dashboard</button> <button onclick="show('Records')">Review records</button> <button onclick="show('Report')">Open Reports</button></p>`;
   box.scrollIntoView({ behavior: "smooth", block: "center" });
 };
 /* ---------- one-day form ---------- */
@@ -1489,7 +1527,7 @@ $("btnDay").onclick = async () => {
   uploadPending(day);
   justAdded = [t.k + "-" + t.d]; renderSide();
   box.innerHTML = `<div class="msg ok">Saved ${MON[t.mo]} ${t.d}: sales ${fmt(cash + gcash + bank)}, expenses ${fmt(r.exp)}, salary ${fmt(r.cats.salary)}.</div>` +
-    `<p><button onclick="show('Dash')">Open Dashboard</button> <button onclick="show('Records')">Check it in Records</button> <button onclick="show('Report')">Open Monthly Report</button></p>`;
+    `<p><button onclick="show('Dash')">Open Dashboard</button> <button onclick="show('Records')">Check it in Records</button> <button onclick="show('Report')">Open Reports</button></p>`;
   box.scrollIntoView({ behavior: "smooth", block: "center" });
 };
 
