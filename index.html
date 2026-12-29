@@ -1806,7 +1806,8 @@ const BANKS = [["GCash", /g\s?-?cash|g-?xchange/i], ["Maya", /\b(pay)?maya\b/i],
   ["Metrobank", /metrobank/i], ["UnionBank", /union\s?bank/i], ["Landbank", /land\s?bank/i], ["Security Bank", /security bank/i], ["RCBC", /\brcbc\b/i], ["PNB", /\bpnb\b|philippine national bank/i],
   ["Chinabank", /china\s?bank/i], ["EastWest", /east\s?west/i], ["GoTyme", /gotyme/i], ["SeaBank", /sea\s?bank/i], ["CIMB", /\bcimb\b/i]];
 // Reads the text of a GCash or bank receipt. Anything it is not sure about stays "" so the owner types it; it never guesses.
-function parseReceipt(text) {
+// names: the banks in Setups, so a bank the owner added is found too.
+function parseReceipt(text, names = []) {
   const out = { date: "", amount: "", source: "", dest: "", ref: "", unsureDate: false };
   const mons = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
   const M = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*", iso = (y, m, d) => {
@@ -1844,7 +1845,8 @@ function parseReceipt(text) {
   const r = /(?<![\w-])(?<!\d )(\d{3,}(?: \d{3,})+|(?=[a-z-]*\d[a-z\d-]*)[a-z\d][a-z\d-]{5,29})(?![\w-]|[.,]\d)/gi;
   out.ref = ([...after.matchAll(r)].map(m => m[1].replace(/ /g, "")).find(x => x.length >= 6 && /\d{3}/.test(x))) || "";
 
-  const bankIn = s => (BANKS.map(([n, re]) => [n, s.search(re)]).filter(x => x[1] >= 0).sort((a, b) => a[1] - b[1])[0] || [""])[0];
+  const banks = [...BANKS, ...names.filter(n => !BANKS.some(b => b[0] === n)).map(n => [n, new RegExp("(?<!\\w)" + n.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*") + "(?!\\w)", "i")])];
+  const bankIn = s => (banks.map(([n, re]) => [n, s.search(re)]).filter(x => x[1] >= 0).sort((a, b) => a[1] - b[1])[0] || [""])[0];
   const parts = text.split(/\b(from|to)\b/i); // each "from"/"to" owns the text up to the next one
   for (let i = 1; i < parts.length; i += 2) {
     const k = parts[i].toLowerCase() === "from" ? "source" : "dest";
@@ -1853,6 +1855,31 @@ function parseReceipt(text) {
   if (/sent via g\s?-?cash|express send/i.test(text)) { out.source = out.source || "GCash"; out.dest = out.dest || "GCash"; }
   if (/received[^\n]*\n?[^\n]*of g\s?-?cash/i.test(text)) out.dest = out.dest || "GCash";
   return out;
+}
+// Evens out the light in a photo of a phone screen: each spot is divided by the brightest spot near it, so shadows go white and
+// faint grey text goes dark. Without this, 800.00 was read as 800.01 and labels were missed. Changes d (RGBA pixels) in place.
+function pmFlatten(d, W, H) {
+  const q = Math.max(1, Math.round(W / 140)), w = Math.ceil(W / q), h = Math.ceil(H / q), R = 8;
+  const grey = i => .3 * d[i] + .59 * d[i + 1] + .11 * d[i + 2], cell = (x, y) => (y / q | 0) * w + (x / q | 0);
+  let m = new Float32Array(w * h); // a small copy of the picture holding the light level
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = cell(x, y); m[c] = Math.max(m[c], grey(4 * (y * W + x))); }
+  for (const max of [true, false]) for (const [dx, dy] of [[1, 0], [0, 1]]) { // brightest nearby, then smoothed
+    const n = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let top = 0, sum = 0, count = 0;
+      for (let r = -R; r <= R; r++) {
+        const u = x + r * dx, v = y + r * dy;
+        if (u < 0 || v < 0 || u >= w || v >= h) continue;
+        top = Math.max(top, m[v * w + u]); sum += m[v * w + u]; count++;
+      }
+      n[y * w + x] = max ? top : sum / count;
+    }
+    m = n;
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = 4 * (y * W + x), light = Math.max(40, m[cell(x, y)]);
+    d[i] = d[i + 1] = d[i + 2] = Math.max(0, 255 - 2.5 * Math.max(0, 255 - 255 * grey(i) / light));
+  }
 }
 /* receipt-parser:end */
 let pm = [], pmSaved = {}, pmEdit = "", pmNew = null, pmRun = 0, pmAuto = {};
@@ -1909,11 +1936,12 @@ function ocrWorker() {
   })().catch(e => { ocr = null; throw e; });
 }
 async function pmEnlarge(f) { // the small grey date on a cropped GCash receipt loses digits unless the picture is enlarged first
-  const b = await createImageBitmap(f), k = Math.min(3, 1400 / b.width);
-  if (k <= 1) return { pic: f, tiny: false };
+  const b = await createImageBitmap(f), k = Math.min(3, Math.max(1, 1400 / b.width), Math.sqrt(16e6 / (b.width * b.height))); // phones refuse a canvas over 16 megapixels
   const c = document.createElement("canvas"), x = c.getContext("2d");
-  c.width = Math.round(b.width * k); c.height = Math.round(b.height * k);
+  c.width = Math.floor(b.width * k); c.height = Math.floor(b.height * k);
+  x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); // a see-through picture would turn black
   x.imageSmoothingQuality = "high"; x.drawImage(b, 0, 0, c.width, c.height);
+  const im = x.getImageData(0, 0, c.width, c.height); pmFlatten(im.data, c.width, c.height); x.putImageData(im, 0, 0);
   return { pic: c, tiny: b.width < 420 };
 }
 async function pmAdd(f) {
@@ -1926,7 +1954,7 @@ async function pmAdd(f) {
   if (f.type === "application/pdf") return pmNote("PDFs cannot be read automatically. Please type the details, or upload a screenshot instead.");
   const run = pmRun; pmNote("Reading the screenshot, please wait. The first time can take a little longer.", true);
   let got, big;
-  try { big = await pmEnlarge(f); got = parseReceipt((await (await ocrWorker()).recognize(big.pic)).data.text); }
+  try { big = await pmEnlarge(f); got = parseReceipt((await (await ocrWorker()).recognize(big.pic)).data.text, state.banks); }
   catch (e) { if (run === pmRun) pmNote("Could not read the screenshot. Please type the details."); return; }
   if (run !== pmRun) return; // another screenshot was picked, or this one was saved, meanwhile
   const miss = [];
