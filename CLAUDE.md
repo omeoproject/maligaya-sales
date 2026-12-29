@@ -52,6 +52,8 @@ Expenses: 75 + 235 comi
 Monthly summary, weekly summary (with net before abono), owner contributions (abono), salary breakdown,
 daily log, signature lines. A4, prints cleanly in black and white. Negative numbers shown with a minus sign.
 Report must always say which days did not match their stated total.
+Reports page choices: Full (the layout above), Monthly (days 1 to month end only; a week's salary counts in the month where
+the week ends; no weekly sales tables) and Weekly (week by week tables only).
 
 ## How to work on it
 - Test by opening `index.html` in a browser; check the browser console for errors.

@@ -54,6 +54,28 @@ assert.match(rows(old).join(), /Not marked as grooming or boarding\|\|90\|/, "an
 assert.match(old, /Check:<\/b> 1 day/, "a day with sales but no numbers is flagged");
 console.log("weeks: Grooming and boarding totals OK");
 
+// Monthly report: days 1 to 31 only, and a week's salary counts in the month where the week ends
+const calOf = months => new Function("state", `const sum = a => a.reduce((x, y) => x + y, 0), MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"], ownRows = () => [];
+const catsOf = r => ({ salary: sum(r.ex.map(x => x.v)) }), exOf = r => r.ex;
+${[/const SRCS = .*/, /const keyOf = .*/, /const keyParts = .*/, /const dayLabel = .*/, /const lentDays = .*/, /const daysIn = .*/, /function weekOf[\s\S]*?\n}/, /function weekLabel[\s\S]*?\n}/, /function xdays[\s\S]*?\n}/, /function effRanges[\s\S]*?\n}/, /function salaryWeeks[\s\S]*?\n}/, /function salaryOf[\s\S]*?\n}/, /function compute[\s\S]*?\n}/].map(pick).join("\n")}
+return compute;`)({ months });
+const dayR = (cash, sal) => ({ cash, gcash: 0, bank: 0, exp: 0, ex: sal ? [{ t: "salary", e: "Ana", v: sal }] : [] });
+const octR = [{ a: 5, b: 11 }, { a: 12, b: 18 }, { a: 19, b: 25 }, { a: 26, b: 32 }]; // the last week ends Nov 1
+const cal = calOf({
+  "2026-09": { days: { 28: dayR(1000), 30: dayR(0, 10) }, ranges: [{ a: 21, b: 27 }, { a: 28, b: 34 }] }, // Sep 28 - Oct 4
+  "2026-10": { days: { 1: dayR(100), 3: dayR(0, 20), 11: dayR(200, 40), 25: dayR(0, 80), 31: dayR(400, 160) }, ranges: octR },
+  "2026-11": { days: { 1: dayR(5000, 320) }, ranges: [{ a: 2, b: 8 }] } });
+const oct = cal("2026-10", true);
+assert.equal(oct.tot.sales, 700, "Oct 1-31 sales only: no Sep 28, no Nov 1");
+assert.deepEqual(oct.sw.map(w => w.label), ["Sep 28 - Oct 4", "Oct 5-11", "Oct 12-18", "Oct 19-25"], "Oct 26 - Nov 1 is left out");
+assert.equal(oct.tot.sal, 150, "all salary of Sep 28 - Oct 4 is in, Oct 31's (week ends Nov 1) is out");
+assert.equal(oct.tot.net, 550);
+assert.equal(cal("2026-11", true).tot.sal, 480, "the week that ends Nov 1 is in November, so no salary is lost or counted twice");
+assert.equal(cal("2026-09", true).tot.sal, 0);
+const owedW = v => ({ sal: { Ana: v }, abono: {} });
+assert.equal(calOf({ "2026-10": { days: { 5: dayR(100) }, ranges: octR, payroll: [owedW(1), owedW(2), owedW(4), owedW(8)] } })("2026-10", true).tot.sal, 7, "no daily Salary rows: the salary owed, same week rule");
+console.log("weeks: Monthly report OK");
+
 // Dashboard: the daily chart always reaches the highest day
 const { axisTop } = new Function(`${pick(/function axisTop[\s\S]*?\n}/)} return { axisTop };`)();
 assert.deepEqual([0, 3, 4, 1150, 2000, 2001, 9999].map(axisTop), [4, 4, 4, 2000, 2000, 4000, 20000], "round chart top");
