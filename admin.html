@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin settings - Noah's Bark</title>
+<style>
+  * { box-sizing:border-box; min-width:0; }
+  body { margin:0; font:16px/1.45 Arial, Helvetica, sans-serif; color-scheme:dark; color:#f1f5fa; background:#0a1424; }
+  button, input, select { font:inherit; color:inherit; }
+  button { cursor:pointer; min-height:44px; padding:8px 18px; border-radius:22px; border:1px solid #3d5069; background:#1a2b43; } button:hover { background:#26405f; }
+  .primary { background:#3ce0b3; border-color:#3ce0b3; color:#04130f; font-weight:bold; } .primary:hover { background:#6cf0cb; }
+  :focus-visible { outline:3px solid #7fb2ff; outline-offset:2px; }
+  header { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:16px 20px; background:#101f35; } header h1 { font-size:22px; margin:0 auto 0 0; }
+  main { max-width:1100px; margin:0 auto; padding:20px; }
+  .tabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:20px; } .tabs [aria-pressed=true] { background:#f1f5fa; color:#0a1424; font-weight:bold; }
+  .bar { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; margin-bottom:12px; } h2 { font-size:20px; margin:0; }
+  .wrap { overflow-x:auto; } table { width:100%; border-collapse:collapse; } th { text-align:left; color:#b0bfd0; font-weight:normal; font-size:14px; } th, td { padding:10px 8px; border-bottom:1px solid #263a54; vertical-align:middle; }
+  .muted { color:#b0bfd0; } .on { color:#3ce0b3; font-weight:bold; } .off { color:#ffb3ba; }
+  label { display:block; margin-top:14px; font-weight:bold; } input[type=text], input[type=password], select { min-height:46px; padding:8px 12px; border-radius:12px; border:1px solid #56687f; background:#0b1728; } input[type=text], input[type=password] { width:100%; margin-top:6px; }
+  fieldset { border:1px solid #30465f; border-radius:14px; margin:16px 0 0; padding:8px 16px 12px; } legend { font-weight:bold; padding:0 6px; }
+  .ck { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); } .ck label { display:flex; gap:10px; align-items:center; margin:0; min-height:44px; font-weight:normal; } input[type=checkbox] { width:22px; height:22px; flex:none; accent-color:#3ce0b3; }
+  dialog { border:0; border-radius:20px; padding:24px; width:min(720px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); overflow:auto; color:#f1f5fa; background:#14233a; } dialog.small { width:min(420px,calc(100vw - 24px)); } dialog::backdrop { background:rgb(5 12 24 / .65); }
+  .pw { display:flex; gap:8px; align-items:end; } .pw input { flex:1; } .act { display:flex; flex-wrap:wrap; gap:10px; margin-top:20px; } .err { color:#ffb3ba; margin:12px 0 0; min-height:1.4em; } .ok { color:#3ce0b3; }
+  #tAccount form { max-width:420px; } .hidden { display:none !important; } td .act { margin:0; flex-wrap:nowrap; } td button { white-space:nowrap; }
+</style>
+</head>
+<body>
+<header><h1>Admin settings</h1><button data-go="/francisco/">Francisco</button><button data-go="/maligaya/">Maligaya</button><button data-go="/minuyan/">Minuyan</button><button id="out">Sign out</button></header>
+<main class="hidden" id="main">
+  <div class="tabs" role="group" aria-label="Sections"><button data-tab="Users">Users</button><button data-tab="Activity">Activity</button><button data-tab="Account">My account</button></div>
+  <section id="tUsers"><div class="bar"><h2>Users</h2><button class="primary" id="add">Create user</button></div><p id="uMsg" role="status" class="ok"></p><div class="wrap"><table><thead><tr><th>User</th><th>Shops</th><th>Last online</th><th>Actions, last 30 days</th><th></th></tr></thead><tbody id="users"></tbody></table></div></section>
+  <section id="tActivity"><div class="bar"><h2>Activity</h2><span><select id="who" aria-label="Show activity of"></select> <button id="again">Refresh</button></span></div><div class="wrap"><table><thead><tr><th>When</th><th>User</th><th>Shop</th><th>What</th></tr></thead><tbody id="acts"></tbody></table></div><p><button id="more">Show older</button></p></section>
+  <section id="tAccount"><h2>My account</h2><form id="acc"><label for="aName">Username</label><input type="text" id="aName" autocomplete="username" maxlength="30"><label for="aCur">Current password</label><input type="password" id="aCur" autocomplete="current-password"><label for="aNew">New password (leave empty to keep the old one)</label><input type="password" id="aNew" autocomplete="new-password"><label for="aNew2">Type the new password again</label><input type="password" id="aNew2" autocomplete="new-password"><p class="err" id="aMsg" role="alert"></p><button class="primary">Save</button></form></section>
+</main>
+<dialog id="ed" aria-labelledby="edT"><form><h2 id="edT"></h2>
+  <label for="eName">Username</label><input type="text" id="eName" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="30">
+  <div id="ePwBox"><label for="ePw">Password</label><div class="pw"><input type="text" id="ePw" autocomplete="off"><button type="button" data-make="ePw">Make one</button></div></div>
+  <fieldset><legend>Shops this user can open</legend><div class="ck" id="eShops"></div></fieldset>
+  <div id="ePerms"></div>
+  <label for="eMb">Upload limit</label><select id="eMb"></select>
+  <fieldset id="eOnBox"><legend>Account</legend><div class="ck"><label><input type="checkbox" id="eOn">Can sign in</label></div></fieldset>
+  <p class="err" id="eMsg" role="alert"></p><div class="act"><button class="primary">Save user</button><button type="button" data-close>Cancel</button></div></form></dialog>
+<dialog id="rs" class="small" aria-labelledby="rsT"><form><h2 id="rsT"></h2><p class="muted">The user is signed out everywhere and must use the new password. Copy it now: it cannot be shown again.</p>
+  <label for="rPw">New password</label><div class="pw"><input type="text" id="rPw" autocomplete="off"><button type="button" data-make="rPw">Make one</button></div>
+  <p class="err" id="rMsg" role="alert"></p><div class="act"><button class="primary">Reset password</button><button type="button" data-close>Cancel</button></div></form></dialog>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let D = { users: [], perms: [], shops: {} }, editing = null, oldest = 0;
+const START_OFF = ["backupSave", "backupLoad", "delMonth"]; // not ticked for a new user
+async function api(method, url, body) { // returns the answer, or throws the message to show
+  let r; try { r = await fetch(url, { method, body: body && JSON.stringify(body) }); } catch (e) { throw "No answer from the server. Check your internet and try again."; }
+  if (r.status === 401 || (r.status === 403 && method === "GET")) { location.href = "/#admin"; throw "Please sign in."; }
+  const j = await r.json(); if (!r.ok) throw j.error || "Could not save.";
+  return j;
+}
+const when = s => new Date(s.replace(" ", "T") + "Z"), txt = d => d.toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" });
+const seen = u => !u.active ? '<span class="off">Turned off</span>' : !u.last_seen ? '<span class="muted">Never</span>' : Date.now() - when(u.last_seen) < 180000 ? '<span class="on">Online now</span>' : esc(txt(when(u.last_seen)));
+async function load() {
+  D = await api("GET", "/api/admin/users");
+  $("users").innerHTML = D.users.map(u => `<tr><td><b>${esc(u.username)}</b>${u.admin ? ' <span class="muted">(admin)</span>' : ""}</td><td>${u.shops.map(s => esc(D.shops[s])).join(", ") || '<span class="off">None</span>'}</td><td>${seen(u)}</td><td>${u.actions}</td><td><div class="act">${u.admin ? "" : `<button data-edit="${u.id}">Roles</button><button data-reset="${u.id}">Reset password</button>`}<button data-act="${u.id}">Activity</button></div></td></tr>`).join("");
+  const w = $("who").value; $("who").innerHTML = '<option value="">Everyone</option>' + D.users.map(u => `<option value="${u.id}">${esc(u.username)}</option>`).join(""); $("who").value = w;
+  $("aName").value = D.users.find(u => u.admin).username;
+}
+async function loadActs(older) {
+  const { activity } = await api("GET", `/api/admin/activity?user=${$("who").value}&before=${older ? oldest : ""}`);
+  const h = activity.map(a => `<tr><td>${esc(txt(when(a.at)))}</td><td>${esc(a.username)}</td><td>${esc(D.shops[a.shop] || "")}</td><td>${esc(a.action)}</td></tr>`).join("");
+  if (older) $("acts").insertAdjacentHTML("beforeend", h); else $("acts").innerHTML = h || '<tr><td colspan="4" class="muted">Nothing yet.</td></tr>';
+  if (activity.length) oldest = activity[activity.length - 1].id;
+  $("more").classList.toggle("hidden", activity.length < 100);
+}
+function tab(t) {
+  ["Users", "Activity", "Account"].forEach(n => $("t" + n).classList.toggle("hidden", n !== t));
+  document.querySelectorAll("[data-tab]").forEach(b => b.setAttribute("aria-pressed", b.dataset.tab === t));
+  if (t === "Users") load().catch(e => { $("uMsg").textContent = e; }); if (t === "Activity") loadActs().catch(alert);
+}
+const box = (attr, on, text) => `<label><input type="checkbox" ${attr}${on ? " checked" : ""}>${esc(text)}</label>`;
+function openEdit(u) { // u = null: a new user
+  editing = u; $("edT").textContent = u ? `Roles of ${u.username}` : "Create user";
+  $("eName").value = u ? u.username : ""; $("ePw").value = ""; $("ePwBox").classList.toggle("hidden", !!u); $("eOnBox").classList.toggle("hidden", !u); $("eOn").checked = !u || u.active; $("eMsg").textContent = "";
+  $("eShops").innerHTML = Object.entries(D.shops).map(([k, n]) => box(`data-shop="${k}"`, u && u.shops.includes(k), n)).join("");
+  $("ePerms").innerHTML = [...new Set(D.perms.map(p => p[2]))].map(g => `<fieldset><legend>${esc(g)}</legend><div class="ck">` + D.perms.filter(p => p[2] === g).map(([k, n]) => box(`data-perm="${k}"`, u ? u.perms[k] : !START_OFF.includes(k), n)).join("") + "</div></fieldset>").join("");
+  $("eMb").innerHTML = Array.from({ length: D.maxMb }, (_, i) => `<option value="${i + 1}">${i + 1} MB</option>`).join(""); $("eMb").value = u ? u.perms.uploadMb : D.maxMb;
+  $("ed").showModal();
+}
+const ticked = (id, k) => [...$(id).querySelectorAll("input:checked")].map(x => x.dataset[k]);
+$("ed").querySelector("form").onsubmit = async e => {
+  e.preventDefault();
+  const shops = ticked("eShops", "shop"), perms = Object.fromEntries(ticked("ePerms", "perm").map(k => [k, true])); perms.uploadMb = +$("eMb").value;
+  if (!shops.length) { $("eMsg").textContent = "Tick at least one shop."; return; }
+  const b = { username: $("eName").value, shops, perms, active: $("eOn").checked };
+  try { await (editing ? api("PUT", "/api/admin/users/" + editing.id, b) : api("POST", "/api/admin/users", { ...b, password: $("ePw").value })); }
+  catch (x) { $("eMsg").textContent = x; return; }
+  $("ed").close(); $("uMsg").textContent = editing ? "Saved." : `User ${b.username.trim().toLowerCase()} was created.`; load();
+};
+$("rs").querySelector("form").onsubmit = async e => {
+  e.preventDefault();
+  try { await api("PUT", `/api/admin/users/${editing.id}/password`, { password: $("rPw").value }); } catch (x) { $("rMsg").textContent = x; return; }
+  $("rs").close(); $("uMsg").textContent = `The password of ${editing.username} was reset.`; load();
+};
+$("acc").onsubmit = async e => {
+  e.preventDefault(); const m = $("aMsg"); m.className = "err";
+  if ($("aNew").value !== $("aNew2").value) { m.textContent = "The two new passwords are not the same."; return; }
+  try { await api("PUT", "/api/admin/account", { username: $("aName").value, current: $("aCur").value, password: $("aNew").value }); } catch (x) { m.textContent = x; return; }
+  ["aCur", "aNew", "aNew2"].forEach(i => { $(i).value = ""; }); m.className = "ok"; m.textContent = "Saved."; load();
+};
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return; const d = b.dataset, u = D.users.find(x => x.id === +(d.edit || d.reset || d.act));
+  if (d.tab) { $("uMsg").textContent = ""; tab(d.tab); }
+  if (d.go) location.href = d.go;
+  if (d.close !== undefined) b.closest("dialog").close();
+  if (d.make) $(d.make).value = [...crypto.getRandomValues(new Uint8Array(12))].map(x => "abcdefghjkmnpqrstuvwxyz23456789-_"[x % 32]).join("");
+  if (d.edit) openEdit(u);
+  if (d.reset) { editing = u; $("rsT").textContent = `Reset the password of ${u.username}`; $("rPw").value = ""; $("rMsg").textContent = ""; $("rs").showModal(); }
+  if (d.act) { $("who").value = u.id; tab("Activity"); }
+});
+$("add").onclick = () => openEdit(null);
+$("who").onchange = $("again").onclick = () => loadActs().catch(alert); $("more").onclick = () => loadActs(true).catch(alert);
+$("out").onclick = async () => { await fetch("/api/logout", { method: "POST" }); location.href = "/"; };
+load().then(() => { $("main").classList.remove("hidden"); tab("Users"); }).catch(() => {});
+</script>
+</body>
+</html>
