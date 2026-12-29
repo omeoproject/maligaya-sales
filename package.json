@@ -7,10 +7,10 @@
     "dev": "vite build && wrangler dev --port 8787",
     "dev:ui": "vite",
     "build": "vite build",
-    "test": "node test/receipt.mjs && node test/weeks.mjs && node test/save.mjs && node test/months.mjs && node test/shares.mjs && vitest run",
+    "test": "node test/receipt.mjs && node test/weeks.mjs && node test/save.mjs && node test/months.mjs && node test/shares.mjs && node test/access.mjs && vitest run",
     "deploy": "vite build && wrangler deploy",
-    "db:migrate": "wrangler d1 migrations apply maligaya-sales --local",
-    "db:migrate:remote": "wrangler d1 migrations apply maligaya-sales --remote"
+    "db:migrate": "node scripts/migrate.mjs --local",
+    "db:migrate:remote": "node scripts/migrate.mjs --remote"
   },
   "dependencies": {
     "@tesseract.js-data/eng": "^1.0.0",
