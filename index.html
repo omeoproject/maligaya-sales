@@ -1317,6 +1317,7 @@ document.getElementById("btnPrint").onclick = () => { // the browser suggests th
   window.print(); document.title = old;
 };
 async function renderShare(tok) { // shows the month's share link, if it has one; tok = already known, else the server is asked
+  if (!can("repFull")) return;
   const k = current, box = $("shareBox"); box.innerHTML = "";
   if (!k) return;
   if (tok === undefined) try { tok = (await (await api("GET", "api/shares/" + k)).json()).token; } catch (e) { box.innerHTML = "<div class='msg warn'>Could not check the share link. Check your internet.</div>"; return; }
@@ -2382,6 +2383,8 @@ function applyRoles() { // hides what this user may not use; the server checks e
   if (me.admin) return;
   for (const n in NAV) $("nav" + n).classList.toggle("hidden", !can(NAV[n]));
   ["upload", "delFile", "edit", "delMonth", "approve", "share", "backupSave", "backupLoad"].forEach(k => document.body.classList.toggle("no-" + k, !can(k)));
+  if (!can("repFull")) document.body.classList.add("no-share"); // the link may hold the full report
+  Object.entries({ full: "repFull", month: "repMonth", week: "repWeek" }).forEach(([v, k]) => { if (!can(k)) $("repKind").querySelector(`[value="${v}"]`).remove(); });
   if (!can("edit")) ["abTable", "shTable"].forEach(id => { $(id).inert = true; });
   MAXB = me.perms.uploadMb * 1024 * 1024; document.querySelectorAll(".mb").forEach(x => { x.textContent = mbText(); });
 }

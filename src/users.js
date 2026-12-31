@@ -3,10 +3,12 @@ export const SHOPS = { francisco: "Francisco", maligaya: "Maligaya", minuyan: "M
 export const PERMS = [ // [key, what the admin reads, group]
   ["dash", "Dashboard", "Pages"], ["add", "Add Sales", "Pages"], ["payments", "Payments", "Pages"], ["records", "Records", "Pages"], ["report", "Reports", "Pages"],
   ["setups", "Setups", "Pages"], ["docs", "Documents", "Pages"], ["coexp", "Co-owner Expenses", "Pages"], ["coreport", "Co-owner Report", "Pages"],
+  ["repFull", "Full report", "Reports this user can see"], ["repMonth", "Monthly report", "Reports this user can see"], ["repWeek", "Weekly report", "Reports this user can see"],
   ["upload", "Upload photos and files", "Photos and files"], ["delFile", "Delete photos and files", "Photos and files"],
   ["edit", "Change or delete what is already saved", "Records"], ["delMonth", "Delete a whole month", "Records"], ["approve", "Approve or reject payments", "Records"],
-  ["share", "Make public report links", "Records"], ["backupSave", "Save backup", "Backup"], ["backupLoad", "Load backup (replaces records)", "Backup"],
+  ["share", "Make public report links (needs Full report)", "Records"], ["backupSave", "Save backup", "Backup"], ["backupLoad", "Load backup (replaces records)", "Backup"],
 ];
+const REPORTS = ["repFull", "repMonth", "repWeek"];
 export const MAX_MB = 5, PAGES = { Dash: "dash", Paste: "add", Pm: "payments", Records: "records", Report: "report", Emp: "setups", Docs: "docs", Cx: "coexp", CxR: "coreport" };
 export const can = (u, k) => u.admin || !!u.perms[k];
 export const maxBytes = u => (u.admin ? MAX_MB : u.perms.uploadMb) * 1024 * 1024;
@@ -45,7 +47,8 @@ async function makeCookie(env, row) {
   const msg = `${Math.floor(Date.now() / 1000) + DAYS30}.${row.id}.${row.session}`;
   return `session=${msg}.${encodeURIComponent(b64(await hmac(env.SESSION_SECRET, "user." + msg)))}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${DAYS30}`;
 }
-const publicUser = r => ({ id: r.id, username: r.username, admin: !!r.is_admin, active: !!r.active, last_seen: r.last_seen, shops: r.is_admin ? Object.keys(SHOPS) : JSON.parse(r.shops), perms: JSON.parse(r.perms) });
+const ALL_REPORTS = Object.fromEntries(REPORTS.map(k => [k, true])); // users saved before reports could be chosen keep all of them
+const publicUser = r => ({ id: r.id, username: r.username, admin: !!r.is_admin, active: !!r.active, last_seen: r.last_seen, shops: r.is_admin ? Object.keys(SHOPS) : JSON.parse(r.shops), perms: { ...ALL_REPORTS, ...JSON.parse(r.perms) } });
 
 export async function sessionUser(req, env) { // read from the database on every request, so a changed role or a turned-off user counts at once
   const m = /(?:^|;\s*)session=((\d+)\.(\d+)\.(\d+))\.([^;]+)/.exec(req.headers.get("Cookie") || "");
@@ -88,7 +91,7 @@ export async function logout(req, env) {
   return json({ ok: true }, 200, { "Set-Cookie": "session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0" });
 }
 
-const cleanPerms = p => ({ ...Object.fromEntries(PERMS.map(([k]) => [k, p?.[k] === true])), uploadMb: Math.min(MAX_MB, Math.max(1, Math.round(+p?.uploadMb) || MAX_MB)) });
+const cleanPerms = p => ({ ...Object.fromEntries(PERMS.map(([k]) => [k, p?.[k] === true])), report: p?.report === true && REPORTS.some(k => p[k] === true), uploadMb: Math.min(MAX_MB, Math.max(1, Math.round(+p?.uploadMb) || MAX_MB)) });
 const cleanShops = s => Object.keys(SHOPS).filter(k => Array.isArray(s) && s.includes(k));
 const nameOk = n => /^[a-z0-9._-]{3,30}$/.test(n), NAME_ERR = "Username: 3 to 30 letters, numbers, dot, dash or underscore. No spaces.";
 const pwOk = p => p.length >= 8 && p.length <= 200, PW_ERR = "The password needs at least 8 characters.";
@@ -152,7 +155,7 @@ export async function allowed(u, method, path, DB) { // anything not listed here
   if (p === "state" || p === "ping") return get;
   if (["employees", "expense-types", "banks"].includes(p)) return ok("setups");
   if (p.startsWith("months/")) return method === "DELETE" ? ok("delMonth") || ok("backupLoad") : ok("add") || ok("records") || ok("backupLoad");
-  if (p.startsWith("shares/")) return ok("report") && (get || ok("share"));
+  if (p.startsWith("shares/")) return ok("report") && ok("repFull") && (get || ok("share")); // a month has one link and it may hold the full report
   if (p.startsWith("files-move/")) return ok("records") && ok("edit");
   if (p === "documents" || p.startsWith("documents/")) return ok("docs") && (get || ok(method === "DELETE" ? "delFile" : "upload"));
   if (p === "coexp") return ok("coexp") || ok("coreport");
