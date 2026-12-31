@@ -4,9 +4,9 @@ Paste your daily sales notes, click **Reports**, print or save as PDF.
 
 Three shops: Francisco, Maligaya and Minuyan. The front page asks for the shop, then for a sign-in. The app runs on Cloudflare Workers; each shop has its own Cloudflare D1 database, so records never mix.
 
-**Admin** (top right of the front page): creates users, resets passwords, sets each user's shops and roles (pages, photo uploads and their size limit, backup, approvals...), and shows who is online and what each user did. The admin account opens all three shops. The server checks every role, not only the page.
+**Admin** (top right of the front page): creates users, resets passwords, sets each user's shops and roles (pages, which reports (Full, Monthly, Weekly), photo uploads and their size limit, backup, approvals...), and shows who is online and what each user did. The admin account opens all three shops. The server checks every role, not only the page (except which report a user sees: see the limit below).
 
-One limit to know: a user who may open Dashboard, Add Sales, Records or Reports receives that shop's whole month records, salary included, even if other pages are hidden. **Save backup** / **Load backup** still work.
+One limit to know: a user who may open Dashboard, Add Sales, Records or Reports receives that shop's whole month records, salary included, even if other pages or reports are hidden. **Save backup** / **Load backup** still work.
 
 **Payments**: upload a GCash or bank screenshot; the date, amount, from, to and reference number are read from it inside the browser (nothing is sent to another service). Each payment waits until it is approved. It does not change the sales totals.
 

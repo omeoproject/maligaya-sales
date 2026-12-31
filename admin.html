@@ -90,6 +90,7 @@ $("ed").querySelector("form").onsubmit = async e => {
   e.preventDefault();
   const shops = ticked("eShops", "shop"), perms = Object.fromEntries(ticked("ePerms", "perm").map(k => [k, true])); perms.uploadMb = +$("eMb").value;
   if (!shops.length) { $("eMsg").textContent = "Tick at least one shop."; return; }
+  if (perms.report && !perms.repFull && !perms.repMonth && !perms.repWeek) { $("eMsg").textContent = "Tick at least one report, or untick the Reports page."; return; }
   const b = { username: $("eName").value, shops, perms, active: $("eOn").checked };
   try { await (editing ? api("PUT", "/api/admin/users/" + editing.id, b) : api("POST", "/api/admin/users", { ...b, password: $("ePw").value })); }
   catch (x) { $("eMsg").textContent = x; return; }
