@@ -71,6 +71,17 @@ await is(403, U, "PUT", `/francisco/api/files/2026-12-01/${"c".repeat(32)}/0`, "
 await is(200, U, "GET", "/francisco/api/file/" + F); await is(403, U, "DELETE", "/francisco/api/file/" + F);
 await roles({ add: true }); await is(403, U, "GET", "/francisco/api/file/" + F); // a payment's photo needs the Payments page
 
+// which reports a user gets
+const perms = async () => (await (await is(200, U, "GET", "/francisco/api/state")).json()).me.perms, reps = p => [p.report, p.repFull, p.repMonth, p.repWeek];
+await roles({ report: true, repWeek: true, share: true });
+assert.deepEqual(reps(await perms()), [true, false, false, true], "only the ticked report");
+for (const m of ["GET", "PUT", "DELETE"]) await is(403, U, m, "/francisco/api/shares/2026-12", m === "PUT" ? "x" : undefined); // the link may hold the full report
+await roles({ report: true, repFull: true, share: true }); await is(200, U, "GET", "/francisco/api/shares/2026-12");
+await roles({ report: true }); assert.equal((await perms()).report, false, "no report ticked closes the Reports page");
+env.USERS.db.prepare("UPDATE users SET perms = ? WHERE id = ?").run('{"report":true,"uploadMb":5}', id);
+assert.deepEqual(reps(await perms()), [true, true, true, true], "users saved before this choice keep every report");
+await roles({ add: true });
+
 // share links: made per shop; a link from before the shops still opens Maligaya
 for (const s of ["maligaya", "minuyan"]) {
   const { token } = await (await is(200, A, "PUT", `/${s}/api/shares/2026-12`, `<h1>${s}</h1>`)).json();
