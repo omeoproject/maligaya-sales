@@ -102,7 +102,7 @@
   .hb i, .col i { display:block; background:repeating-linear-gradient(-45deg,rgb(27 175 135 / .5) 0 3px,rgb(27 175 135 / .16) 3px 7px); }
   .hb i { height:100%; border-right:3px solid var(--acc); border-radius:0 4px 4px 0; transform-origin:left; animation:growx .7s var(--ease) backwards; }
   .plot { display:flex; gap:8px; }
-  .yax { position:relative; height:200px; width:46px; flex:none; font-size:11px; color:var(--muted); }
+  .yax { position:relative; height:200px; width:58px; flex:none; font-size:11px; color:var(--muted); }
   .yax span { position:absolute; right:0; transform:translateY(50%); }
   .scr { flex:1; min-width:0; overflow-x:auto; padding-top:8px; margin-top:-8px; scrollbar-width:thin; scrollbar-color:var(--line) transparent; }
   .cols { display:flex; gap:4px; min-width:max-content; }
@@ -122,7 +122,7 @@
   #tip::first-line { font-weight:bold; }
   .split { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; align-items:start; }
   .side { max-height:85vh; overflow:auto; position:sticky; top:8px; }
-  .side table { font-size:13px; } .side tr[data-d] { cursor:pointer; } .side tr[data-d] td { transition:background-color .15s; } .side tr[data-d]:hover td { background:var(--hover); } .side tr.new td { background:rgb(60 224 179 / .16); }
+  .side table { font-size:13px; } .side :is(th, td) { padding-left:5px; padding-right:5px; } .side tr[data-d] { cursor:pointer; } .side tr[data-d] td { transition:background-color .15s; } .side tr[data-d]:hover td { background:var(--hover); } .side tr.new td { background:rgb(60 224 179 / .16); }
   @media (min-width:901px) { #vPaste .split { grid-template-columns:minmax(0,3fr) minmax(0,2fr); } }
   @media (max-width:900px) { .split { grid-template-columns:minmax(0,1fr); } .side { position:static; max-height:none; } }
   .wk { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:8px 0; border-bottom:1px solid var(--line); }
@@ -201,6 +201,7 @@
   .report h2 { font-size:14px; margin:16px 0 4px; border-bottom:1.5px solid #000; padding-bottom:2px; break-after:avoid; }
   .report table { break-inside:avoid; font-size:12px; }
   .report th, .report td { border:1px solid #666; padding:3px 6px; color:#000; font-size:12px; }
+  .report table:has(th:nth-child(11)) :is(th, td) { font-size:10px; padding:3px 2px; } /* wide weekly tables must fit A4 */
   .report th { background:#e9eef3; }
   .report tr.tot td { background:#f0f0f0; }
   .report .neg { color:#b00020; }
@@ -236,7 +237,7 @@
     .fm label { display:block; margin:8px 0; }
     .fm input[type=number], .fm input[type=date] { width:100%; font-size:16px; }
     .hb span { width:80px; }
-    .hb b { width:70px; }
+    .hb b { width:84px; }
     .tile .big { font-size:22px; }
     .tiles { grid-template-columns:1fr 1fr; gap:10px; }
     button.danger { min-height:40px; min-width:40px; }
@@ -668,7 +669,7 @@ function checkNotes(text) {
     if (r.miss.length) warns.push(`${id}: ${r.miss.join(", ")} missing or not a number (counted as 0).`);
     const o = state.months[k] && state.months[k].days[r.d];
     if (o && (o.cash !== r.cash || o.gcash !== r.gcash || o.bank !== r.bank))
-      warns.push(`${id} is already saved with sales ${o.cash + o.gcash + o.bank ? fmt(o.cash + o.gcash + o.bank) : "0 (empty)"}; the paste has ${fmt(r.cash + r.gcash + r.bank)}. It will be replaced.`);
+      warns.push(`${id} is already saved with sales ${o.cash + o.gcash + o.bank ? fmt(o.cash + o.gcash + o.bank) : "0.00 (empty)"}; the paste has ${fmt(r.cash + r.gcash + r.bank)}. It will be replaced.`);
   });
   p.skipped.forEach(s => warns.push(`Skipped a Date line that could not be read: "${s}"`));
   const ks = [...new Set(p.days.map(r => keyOf(r.y, r.mo)))];
@@ -730,7 +731,7 @@ const keyParts = k => { const [y, m] = k.split("-"); return { y: +y, mo: +m - 1 
 const sum = a => a.reduce((x, y) => x + y, 0);
 function fmt(n) {
   if (n === 0 || n === undefined || n === null) return "-";
-  return n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
@@ -837,7 +838,7 @@ function renderWeeks() {
   const hd = (n, label, kind) => `<th><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;white-space:nowrap"><span>${label}</span>${ed ? "" : xb(n, kind)}</div></th>`;
   const pin = (i, kind, n, v) => !ed ? `<td class="n">${fmt(v || 0)}</td>` : `<td><input type="number" step="any" data-pw="${i}" data-kind="${kind}" data-name="${esc(n)}" value="${v || 0}" style="width:85px"></td>`;
   // an empty box means automatic: the grey number shows the amount that is used
-  const num = (i, f, v, auto) => !ed ? `<td class="n${v === undefined ? " muted" : ""}">${fmt(v === undefined ? auto : v)}</td>` : `<td><input type="number" step="any" data-wk2="${i}" data-f="${f}" value="${v === undefined ? "" : v}" placeholder="${+auto.toFixed(2)}" title="Empty = automatic (${fmt(auto)})" style="width:85px"></td>`;
+  const num = (i, f, v, auto) => !ed ? `<td class="n${v === undefined ? " muted" : ""}">${fmt(v === undefined ? auto : v)}</td>` : `<td><input type="number" step="any" data-wk2="${i}" data-f="${f}" value="${v === undefined ? "" : v}" placeholder="${auto.toFixed(2)}" title="Empty = automatic (${fmt(auto)})" style="width:85px"></td>`;
   const C = "style='text-align:center'", R = "rowspan='2'";
   let t = `<table style='width:auto'><tr><th ${R}>Week</th><th ${R}>From</th><th ${R}>To</th><th colspan='${c.emp.length + c.ownP.length + 1}' ${C}>Salary owed</th><th colspan='4' ${C}>Income</th><th colspan='6' ${C}>Expenses</th>` +
     `<th class='n' ${R}>Cash on hand</th><th class='n' ${R}>Abono Christian (salary)</th><th class='n' ${R}>Remaining to transfer</th><th ${R}>Files</th><th ${R}></th></tr><tr>` +
@@ -1012,7 +1013,7 @@ function renderRecords(bg) { // bg = not asked for by the user (files finished l
   renderAbonos(m);
   renderShareSent(m, c);
 }
-const nys = n => Math.abs(n) < 0.005 ? `<span class="ok">0</span>` : nc(n); // "Not yet sent": zero shows green, never -0
+const nys = n => Math.abs(n) < 0.005 ? `<span class="ok">0.00</span>` : nc(n); // "Not yet sent": zero shows green, never -0
 const nc = n => n < 0 ? `<span class="neg">${fmt(n)}</span>` : fmt(n);
 // m.wk = {weekIndex: {cash, gcash, bank, sal, othCash, othGcash, othBank, oth, coh}} typed by the owner; a missing field is automatic (wkAuto), coh missing = Cash - Others by cash
 function wkAuto(m, i, c) { // income and Others from the daily records, Salary from the salary owed (else the daily Salary rows)
@@ -1043,7 +1044,7 @@ function salaryTable(m, c) { // from the daily Salary rows; a month without any 
 function othIssues(m, c) { // Others by cash + GCash + bank should add up to Others total; never fixed, only shown
   return c.weeks.map((w, i) => {
     const x = wkOf(m, i, c), s = x.othCash + x.othGcash + x.othBank;
-    return Math.abs(s - x.oth) < 0.01 ? "" : `Week ${i + 1}: Others by cash + GCash + bank = ${s ? fmt(s) : "0"} but Others total is ${fmt(x.oth)} (difference ${fmt(x.oth - s)}). Cash on hand subtracts only Others by cash, so it may be wrong until this is fixed. Set the source on the daily expense rows, or type the amounts in the Weeks table (Records).`;
+    return Math.abs(s - x.oth) < 0.01 ? "" : `Week ${i + 1}: Others by cash + GCash + bank = ${s ? fmt(s) : "0.00"} but Others total is ${fmt(x.oth)} (difference ${fmt(x.oth - s)}). Cash on hand subtracts only Others by cash, so it may be wrong until this is fixed. Set the source on the daily expense rows, or type the amounts in the Weeks table (Records).`;
   }).filter(Boolean);
 }
 function wkOf(m, i, c) {
@@ -1070,7 +1071,7 @@ function renderAbonos(m) {
   document.getElementById("abTable").innerHTML = rows.length ? "<table style='width:auto'><tr><th>Date</th><th>Name</th><th>Amount</th><th>Type</th><th>Paid to</th><th>Note</th><th>Files</th><th></th></tr>" +
     rows.map((a, i) => `<tr><td><input type="date" data-ab="${i}" data-f="date" value="${esc(a.date)}" ${mp} style="width:140px"></td>` +
       `<td><input type="text" data-ab="${i}" data-f="name" value="${esc(a.name)}" maxlength="60" style="width:200px"></td>` +
-      `<td><input type="number" step="any" min="0" data-ab="${i}" data-f="amount" value="${a.amount}" style="width:110px"></td>` +
+      `<td><input type="number" step="any" min="0" data-ab="${i}" data-f="amount" value="${(+a.amount).toFixed(2)}" style="width:110px"></td>` +
       `<td>${abTypeSel(`data-ab="${i}" data-f="type"`, a.type)}</td>` +
       `<td>${abSrcSel(`data-ab="${i}" data-f="src"`, a.src)}</td>` +
       `<td><input type="text" data-ab="${i}" data-f="note" value="${esc(a.note || "")}" maxlength="200" style="width:240px"></td>` +
@@ -1153,15 +1154,15 @@ function renderDash() {
     `<div class="sec">Money in and out</div><div class="tiles">` + tile("Total sales", fmt(T.sales), "Cash + GCash + Bank", "", "hi") + tile("Expenses", fmt(T.exp), "From your daily notes") + tile("Salary", fmt(T.sal), "Salary rows in the daily expenses") +
     tile("Net before abono", fmt(T.net), "Sales - expenses - salary", T.net < 0 ? "neg" : "", T.net < 0 ? "bad" : "") + tile("Owner contributions (abono)", fmt(T.abono), "Money the owners added") + `</div>` +
     `<div class="sec">Days</div><div class="tiles">` +
-    tile("Days recorded", n, "Days with notes") + tile("Average per day", n ? fmt(Math.round(T.sales / n)) : "-", "Sales / days recorded") +
+    tile("Days recorded", n, "Days with notes") + tile("Average per day", n ? fmt(T.sales / n) : "-", "Sales / days recorded") +
     tile("Best day", best.d ? `${WD[wd(best.d)]}, ${MON[p.mo]} ${best.d}: ${fmt(best.s)}` : "-", "Highest sales") +
-    tile("Best weekday", bw.i < 0 ? "-" : `${WD[bw.i]}: ${fmt(Math.round(bw.a))}`, "Highest average sales") + `</div><div style="height:14px"></div>` +
+    tile("Best weekday", bw.i < 0 ? "-" : `${WD[bw.i]}: ${fmt(bw.a)}`, "Highest average sales") + `</div><div style="height:14px"></div>` +
     `<div class="charts">` +
     panel("Sales by payment type", "Share of total sales", `<div class="pay">` + donut(pays, T.sales) + `<div class="leg">` +
       pays.map(([l, v, col, pc]) => `<div><i style="background:${col}"></i><span>${l} (${pc}%)</span><b>${fmt(v)}</b></div>`).join("") + `</div></div>`) +
     panel("Sales per week", "Hover or tap for details", `<div class="hbs">` + c.weeks.map(w => `<div class="hb" data-tip="${esc(w.label)}: ${fmt(wt3(w))}\n${split(w)}"><span>${esc(w.label)}</span><div>${wt3(w) > 0 ? `<i style="width:${wt3(w) / wmx * 100}%"></i>` : ""}</div><b>${fmt(wt3(w))}</b></div>`).join("") + `</div>`) +
     panel("Sales per day", "Solid bar = best day. Hover or tap a bar for the amount", `<div class="plot"><div class="yax" aria-hidden="true">` +
-      [0, 1, 2, 3, 4].map(i => `<span style="bottom:${i * 25}%">${i ? fmt(top * i / 4) : 0}</span>`).join("") + `</div><div class="scr"><div class="cols">` +
+      [0, 1, 2, 3, 4].map(i => `<span style="bottom:${i * 25}%">${i ? fmt(top * i / 4) : "0.00"}</span>`).join("") + `</div><div class="scr"><div class="cols">` +
       c.dayNums.map(d => { const s = ds(d), t = `${WD[wd(d)]}, ${MON[p.mo]} ${d}: ${fmt(s)}`;
         return `<div class="col${s > 0 && d === best.d ? " pk" : ""}" tabindex="0" role="img" aria-label="${t}" data-tip="${t}\n${split(m.days[d])}"><div>${s > 0 ? `<i style="height:${s / top * 100}%"></i>` : ""}</div><small>${d}<br>${WD[wd(d)]}</small></div>`; }).join("") + `</div></div></div>`, "wide") + `</div>`;
   if (keys.length > 1) h += `<div class="card"><b>All months</b><table><tr><th>Month</th><th class="n">Sales</th><th class="n">Expenses</th><th class="n">Net before abono</th></tr>` +
