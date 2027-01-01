@@ -879,7 +879,8 @@ function compute(k, cal) { // cal = Monthly report: days 1 to 31 only, and the s
   const svc = { groom: 0, board: 0, groomAmt: 0, boardAmt: 0, noCount: 0 }; // grooming and boarding, from the same days as the sales
   const addSvc = r => { svc.groom += r.groom || 0; svc.board += r.board || 0; svc.groomAmt += sum(r.groomPay || []); svc.boardAmt += sum(r.boardPay || []);
     if (r.cash + r.gcash + r.bank && r.groom === undefined && r.board === undefined) svc.noCount++; };
-  const addDay = (w, r) => { addSvc(r); w.cash += r.cash; w.gcash += r.gcash; w.bank += r.bank; w.exp += r.exp; w.sal += catsOf(r).salary; // salary = the day's Salary rows
+  const types = {}; // expenses per type, from the same days as the totals
+  const addDay = (w, r) => { addSvc(r); const q = catsOf(r); Object.keys(q).forEach(t => { types[t] = (types[t] || 0) + q[t]; }); w.cash += r.cash; w.gcash += r.gcash; w.bank += r.bank; w.exp += r.exp; w.sal += q.salary; // salary = the day's Salary rows
     exOf(r).forEach(x => { if (x.t === "salary") { const n = x.e || "No name"; w.pay[n] = (w.pay[n] || 0) + x.v; } else if (OTH[x.s]) w[OTH[x.s]] += x.v; }); };
   if (!cal) xdays(k).forEach(x => addDay(weeks[x.w], x.rec));
   dayNums.filter(d => !lent.has(d)).forEach(d => addDay(weeks[weekOf(k, d)], m.days[d]));
@@ -895,8 +896,11 @@ function compute(k, cal) { // cal = Monthly report: days 1 to 31 only, and the s
   const tot = { cash: T("cash"), gcash: T("gcash"), bank: T("bank"), exp: T("exp"), sal: cal ? salaryOf(sw).sal : T("sal"), abono: T("abono") };
   tot.sales = tot.cash + tot.gcash + tot.bank;
   tot.net = tot.sales - tot.exp - tot.sal;
-  return { dayNums, weeks, emp, own, ownP, abW, abN, tot, svc, sw };
+  return { dayNums, weeks, emp, own, ownP, abW, abN, tot, svc, sw, types };
 }
+
+const typeRows = c => Object.keys(c.types).filter(t => t !== "salary" && c.types[t]).map(t => // what "Less: Expenses" is made of; set in from the edge so it does not read as a second deduction
+  `<tr><td style="padding-left:24px">${esc(catName(t))}</td><td class="n" style="padding-right:80px">${fmt(c.types[t])}</td></tr>`).join("");
 
 /* ---------- views ---------- */
 function movePill(snap) { // slides the menu highlight to the open page; snap = place it without sliding
@@ -1193,7 +1197,7 @@ function renderReport() {
   <tr class="tot"><td>TOTAL SALES</td><td class="n">${fmt(T.sales)}</td></tr></table>
   <table>
   <tr><td>Total sales</td><td class="n">${fmt(T.sales)}</td></tr>
-  <tr><td>Less: Expenses</td><td class="n">${fmt(T.exp)}</td></tr>
+  <tr><td>Less: Expenses</td><td class="n">${fmt(T.exp)}</td></tr>${typeRows(c)}
   <tr><td>Less: Salaries</td><td class="n">${fmt(T.sal)}</td></tr>
   <tr class="tot"><td>Net after expenses and salaries</td><td class="n">${nc(wkNet)}</td></tr>
   <tr><td>Owner contributions (abono)${c.own.length ? ": " + c.own.map(n => `${esc(n)} ${fmt(c.abN[n])}`).join(" + ") : ""}</td><td class="n">${fmt(T.abono)}</td></tr>
@@ -1259,7 +1263,7 @@ function renderReport() {
     const part = t => { const L = PD.filter(x => x.t === t), by = SRCS.map(q => [q, sum(L.filter(x => x.s === q).map(x => x.v))]).filter(q => q[1]);
       return `${esc(catName(t))} ${fmt(sum(L.map(x => x.v)))} (${by.map(q => `${q[0]} ${fmt(q[1])}`).join(", ")})`; };
     if (PD.length) h += `<div class="note"><b>Paid by source:</b> ${[...new Set(PD.map(x => x.t))].map(part).join("; ")}. Total ${fmt(sum(PD.map(x => x.v)))}. Rows without a source are not listed.</div>`; }
-  { const tc = k => sum(c.dayNums.map(d => catsOf(m.days[d])[k]));
+  { const tc = k => c.types[k] || 0;
     h += `<h2>Expenses by Category</h2><table><tr><th>Category</th><th class="n">Amount</th></tr>` +
       CATS.filter(([k]) => k !== "salary").map(([k, t]) => `<tr><td>${esc(t)}</td><td class="n">${fmt(tc(k))}</td></tr>`).join("") +
       `<tr class="tot"><td>Total expenses</td><td class="n">${fmt(T.exp)}</td></tr></table>`;
