@@ -319,6 +319,7 @@
     <div id="exHead"></div>
     <div id="exRows" style="max-width:900px"></div>
     <p style="margin:6px 0 0"><button type="button" id="exAdd">Add expense row</button></p>
+    <label style="margin-top:12px"><b>Cash on hand</b> <span class="muted">(this month up to this day: Grooming and Boarding cash, minus expenses with Source Cash)</span><br><input type="text" id="fCoh" readonly style="width:150px;font-size:16px;font-weight:bold"></label>
     <div style="margin-top:12px"><b>Files (optional, image or PDF, at most <span class="mb">5 MB</span> together)</b>
       <div class="drop" id="drop" tabindex="0">Drop files here, click here and press Ctrl+V to paste an image, or <button type="button" id="btnPick">Choose files</button></div>
       <input type="file" id="dayFiles" accept="image/*,.pdf" multiple class="hidden">
@@ -587,6 +588,8 @@ function setEx(r, ex) {
   ex.forEach(x => { r.cats[x.t] += x.v; });
   r.exp = spend(r.cats); r.note = ex.map(x => `${x.v} ${x.t}${x.e ? " " + x.e : ""}${x.a !== "Sales" ? " by " + x.a : ""}`).join(", ");
 }
+// Cash carried from day 1 of the month to day d: cash sales minus the expense rows with source Cash. Every month starts at 0.
+const cashOnHand = (days, d) => Math.round(100 * sum(Object.keys(days).filter(n => +n <= d).map(n => days[n].cash - sum(exOf(days[n]).filter(x => x.s === "Cash").map(x => x.v))))) / 100;
 const catName = k => (CATS.find(c => c[0] === k) || [k, k])[1];
 // Rows an owner paid from their own money: each also counts as that owner's contribution (abono).
 const ownRows = (m, k) => Object.keys(m.days).flatMap(d => exOf(m.days[d]).filter(x => x.a !== "Sales").map(x =>
@@ -682,16 +685,16 @@ function checkNotes(text) {
 
 let justAdded = [];   // days to highlight on the right
 function renderSide() {
-  const el = document.getElementById("side");
+  const el = document.getElementById("side"); showCoh();
   document.getElementById("firstHelp").classList.toggle("hidden", !!current);
   if (!current) { el.innerHTML = "<b>Records</b><p class='muted'>Nothing saved yet. Add a day on the left.</p>"; return; }
   const m = state.months[current], c = compute(current), p = keyParts(current);
-  let h = `<b>Records: ${MONFULL[p.mo]} ${p.y}</b> <span class="muted">(newest first; tap a row to correct it)</span><table><tr><th>Date</th><th class="n">Cash</th><th class="n">GCash</th><th class="n">Bank</th><th class="n">Total</th><th class="n">Expenses</th><th class="n">Groom</th><th class="n">Boarding</th></tr>`;
+  let h = `<b>Records: ${MONFULL[p.mo]} ${p.y}</b> <span class="muted">(newest first; tap a row to correct it)</span><table><tr><th>Date</th><th class="n">Cash on hand</th><th class="n">Cash</th><th class="n">GCash</th><th class="n">Bank</th><th class="n">Total</th><th class="n">Expenses</th><th class="n">Groom</th><th class="n">Boarding</th></tr>`;
   c.dayNums.slice().reverse().forEach(d => {
     const r = m.days[d];
-    h += `<tr data-d="${d}" class="${justAdded.includes(current + "-" + d) ? "new" : ""}"><td>${MON[p.mo]} ${d}</td><td class="n">${fmt(r.cash)}</td><td class="n">${fmt(r.gcash)}</td><td class="n">${fmt(r.bank)}</td><td class="n">${fmt(r.cash + r.gcash + r.bank)}</td><td class="n">${fmt(r.exp)}</td><td class="n">${r.groom ?? ""}</td><td class="n">${r.board ?? ""}</td></tr>`;
+    h += `<tr data-d="${d}" class="${justAdded.includes(current + "-" + d) ? "new" : ""}"><td>${MON[p.mo]} ${d}</td><td class="n">${nc(cashOnHand(m.days, d))}</td><td class="n">${fmt(r.cash)}</td><td class="n">${fmt(r.gcash)}</td><td class="n">${fmt(r.bank)}</td><td class="n">${fmt(r.cash + r.gcash + r.bank)}</td><td class="n">${fmt(r.exp)}</td><td class="n">${r.groom ?? ""}</td><td class="n">${r.board ?? ""}</td></tr>`;
   });
-  h += `<tr class="tot"><td>TOTAL</td><td class="n">${fmt(c.tot.cash)}</td><td class="n">${fmt(c.tot.gcash)}</td><td class="n">${fmt(c.tot.bank)}</td><td class="n">${fmt(c.tot.sales)}</td><td class="n">${fmt(c.tot.exp)}</td><td class="n">${sum(c.dayNums.map(d => m.days[d].groom || 0))}</td><td class="n">${sum(c.dayNums.map(d => m.days[d].board || 0))}</td></tr></table>`;
+  h += `<tr class="tot"><td>TOTAL</td><td class="n">${nc(cashOnHand(m.days, 31))}</td><td class="n">${fmt(c.tot.cash)}</td><td class="n">${fmt(c.tot.gcash)}</td><td class="n">${fmt(c.tot.bank)}</td><td class="n">${fmt(c.tot.sales)}</td><td class="n">${fmt(c.tot.exp)}</td><td class="n">${sum(c.dayNums.map(d => m.days[d].groom || 0))}</td><td class="n">${sum(c.dayNums.map(d => m.days[d].board || 0))}</td></tr></table>`;
   el.innerHTML = h;
 }
 
@@ -1523,14 +1526,20 @@ function exRow(x = { t: "commission", a: "Sales", s: "Cash", v: "" }, box = $("e
 }
 const EX_HEAD = `<div class="muted" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:6px;max-width:900px;margin-bottom:2px"><span>Type</span><span>Employee</span><span>Account</span><span>Source</span><span>Amount</span><span>Note</span><span></span></div>`;
 $("exHead").innerHTML = EX_HEAD;
-const setExRows = (ex, box = $("exRows")) => { box.innerHTML = ""; (ex.length ? ex : [undefined]).forEach(x => exRow(x, box)); };
+const setExRows = (ex, box = $("exRows")) => { box.innerHTML = ""; (ex.length ? ex : [undefined]).forEach(x => exRow(x, box)); showCoh(); };
 const readExRows = (box = $("exRows")) => [...box.children].map(d => { const g = k => d.querySelector(`[data-x="${k}"]`).value; const x = { t: g("t"), a: g("a"), s: g("s"), v: parseFloat(g("v")) || 0 }, n = g("n").trim(); if (n) x.n = n; if (x.t === "salary" && g("e")) x.e = g("e"); return x; }).filter(x => x.v);
+function showCoh() { // the saved days before this one, plus what is typed in the form; shown only, never saved
+  if (!$("fDate").value) { $("fCoh").value = ""; return; }
+  const t = dayOf(), days = (state.months[t.k] || { days: {} }).days;
+  $("fCoh").value = fmt(cashOnHand({ ...days, [t.d]: { cash: +$("gCash").value + +$("bCash").value, ex: readExRows() } }, t.d));
+}
 $("exAdd").onclick = () => exRow();
-$("exRows").onclick = e => { if (e.target.dataset.xdel) e.target.parentElement.remove(); };
-setExRows([]);
+$("exRows").onclick = e => { if (e.target.dataset.xdel) { e.target.parentElement.remove(); showCoh(); } };
+$("btnDay").closest(".fm").addEventListener("input", showCoh);
 const PAY = ["Cash", "Gcash", "Bank"];
 const dayOf = () => { const [y, m, d] = $("fDate").value.split("-").map(Number); return { y, mo: m - 1, d, k: keyOf(y, m - 1) }; };
 $("fDate").value = new Date().toLocaleDateString("en-CA");
+setExRows([]);
 $("fDate").onchange = () => {   // load an existing day so it can be corrected
   if (!$("fDate").value) return;
   const t = dayOf(), r = state.months[t.k] && state.months[t.k].days[t.d];
@@ -2415,6 +2424,7 @@ function tourSteps() {
       ["div:has(> label > #bCash)", "Boarding", "The boarding money received that day, in Cash, GCash and Bank."],
       ["#exRows", "Expenses", "One row per expense. Pick the type, who paid (Account), where the money came from (Source), and the amount. For Salary, pick the employee too."],
       ["#exAdd", "Add expense row", "Press this when the day has more than one expense."],
+      ["#fCoh", "Cash on hand", "Filled in for you: the Grooming and Boarding cash from day 1 of the month up to that day, minus the expenses with Source Cash. Every month starts at 0."],
       ["#drop", "Files", "Add photos or PDFs of receipts for that day. This is optional.", up],
       ["#btnDay", "Save this day", "Press this when the numbers are right. Nothing is saved until you do."],
       ["#notes", "Paste your sales notes", "Instead of typing, paste the notes of one day here."],

@@ -20,6 +20,16 @@ assert.equal(othIssues({}, c).length, 0, "splits that add up show no warning");
 assert.equal(othIssues({ wk: { 0: { oth: 500 } } }, c).length, 1, "a difference is flagged");
 console.log("weeks: Others by source OK");
 
+// Cash on hand in Add Sales: carried from day 1 of the month, cash sales minus the expense rows with source Cash
+const { cashOnHand } = new Function(`const sum = a => a.reduce((x, y) => x + y, 0), exOf = r => r.ex;
+${pick(/const cashOnHand = .*/)}
+return { cashOnHand };`)();
+const cd = { 1: { cash: 2150, ex: [{ s: "", v: 400 }, { s: "Cash", v: 276 }, { s: "GCash", v: 4770.72 }] }, 3: { cash: 100, ex: [] }, 10: { cash: 0, ex: [{ s: "Cash", v: 2000 }] } };
+assert.deepEqual([1, 2, 3, 10, 31].map(d => cashOnHand(cd, d)), [1874, 1874, 1974, -26, -26], "carried from day to day; only Cash rows are taken out");
+assert.equal(cashOnHand({}, 5), 0, "a new month starts at 0");
+assert.ok(cashOnHand({ 1: { cash: 0.3, ex: [{ s: "Cash", v: 0.1 }, { s: "Cash", v: 0.2 }] } }, 1) === 0, "centavos leave no rounding dust");
+console.log("weeks: Cash on hand OK");
+
 // Salary Breakdown: built from the daily Salary rows, through the real compute()
 const { compute, salaryTable } = new Function("state", `const sum = a => a.reduce((x, y) => x + y, 0), fmt = String, esc = String, current = "2026-12";
 const xdays = () => [], lentDays = () => new Set(), weekOf = (k, d) => (d < 21 ? 0 : 1), weekLabel = (k, i) => "W" + i, ownRows = () => [];
