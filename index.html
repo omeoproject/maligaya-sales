@@ -172,6 +172,19 @@
   .ok { color:#2ecc71; font-weight:bold; }
   .help ol { margin:6px 0 0; padding-left:20px; line-height:1.7; }
 
+  /* guided tour: a see-through dialog over the page, with a spotlight and a card */
+  #tour { position:fixed; inset:0; width:100vw; height:100vh; max-width:none; max-height:none; margin:0; padding:0; border:0; border-radius:0; background:none; -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:none; overflow:hidden; scale:1; transition:none; }
+  #tour::backdrop { background:none; }
+  #tour.center { background:rgb(0 0 0 / .6); }
+  #tour.center #tourSpot { display:none; }
+  #tourSpot { position:fixed; border-radius:22px; box-shadow:0 0 0 9999px rgb(0 0 0 / .6), 0 0 0 2px var(--acc); transition:all .3s var(--ease); pointer-events:none; }
+  #tourCard { position:fixed; width:min(360px, calc(100vw - 24px)); padding:16px 18px; border-radius:22px; border:1px solid var(--line); background:#14233a; line-height:1.5; }
+  #tourCard h2 { margin:2px 0 6px; font-size:19px; }
+  #tourCard p { margin:0 0 14px; }
+  #tourCard div { display:flex; gap:8px; }
+  #tourSkip { margin-right:auto; }
+  #tourCard button:disabled { opacity:.4; cursor:default; }
+
   /* report: always white and black, on screen and on paper */
   .report { background:#fff; color:#000; padding:18px; border:1px solid var(--line); border-radius:6px; }
   .report h1 { font-size:20px; margin:0 0 2px; }
@@ -200,7 +213,7 @@
     .profile button { height:100%; flex:none; width:58px; padding:4px 2px; font-size:12px; }
     nav button { flex-direction:column; justify-content:center; gap:3px; font-size:12px; line-height:1.15; padding:4px 2px; text-align:center; min-height:56px; }
     header { padding:10px 12px; }
-    header h1 { flex:1 1 100%; font-size:17px; }
+    header h1 { font-size:17px; }
     .tools label { flex:1 1 100%; }
     .tools select { width:100%; font-size:16px; }
     .tools button { flex:1; min-height:44px; }
@@ -258,6 +271,7 @@
 <div class="body">
 <header>
   <h1 id="pageTitle">Dashboard</h1>
+  <button type="button" id="btnTour">Show tour</button>
 </header>
 <main>
 <div class="tools">
@@ -2364,6 +2378,58 @@ async function movePayments() {
   Object.values(state.months).forEach(m => { delete m.payments; });
   save();
 }
+/* ---------- guided tour ---------- */
+function tourSteps() { // only the pages this user may open
+  return [
+    { title: "Welcome", text: "This short tour shows you the main pages. Press Next to go on, or Skip tour to stop." },
+    { page: "Paste", title: "Add Sales", text: "Start here. Type the sales of one day, or paste your sales notes. Nothing is saved until you press Save this day." },
+    { page: "Records", title: "Records", text: "See the days you have saved, month by month." + (can("edit") ? " If a number is wrong, correct it here." : "") },
+    { page: "Report", title: "Reports", text: "Pick a month to see its report, ready to print." },
+    { sel: "btnTour", title: "That is all", text: "To see this tour again, press Show tour." },
+  ].filter(s => !s.page || can(NAV[s.page])).map(s => s.page ? { ...s, sel: "nav" + s.page } : s);
+}
+function startTour() {
+  if ($("tour")) return;
+  const steps = tourSteps(), box = document.createElement("dialog");
+  let i = 0;
+  box.id = "tour"; box.setAttribute("aria-labelledby", "tourTitle");
+  box.innerHTML = `<div id="tourSpot"></div><section id="tourCard"><small class="muted" id="tourCount"></small><h2 id="tourTitle"></h2><p id="tourText" aria-live="polite"></p>
+    <div><button type="button" id="tourSkip">Skip tour</button><button type="button" id="tourBack">Back</button><button type="button" class="primary" id="tourNext">Next</button></div></section>`;
+  document.body.append(box);
+  const place = () => {
+    const el = $(steps[i].sel), card = $("tourCard"), w = card.offsetWidth, h = card.offsetHeight;
+    box.classList.toggle("center", !el);
+    let x = (innerWidth - w) / 2, y = (innerHeight - h) / 2;
+    if (el) {
+      const r = el.getBoundingClientRect();
+      Object.assign($("tourSpot").style, { left: r.left - 4 + "px", top: r.top - 4 + "px", width: r.width + 8 + "px", height: r.height + 8 + "px" });
+      x = r.right + 18; y = r.top;
+      if (x + w > innerWidth - 12) { x = Math.min(r.left, innerWidth - w - 12); y = r.bottom + 16; } // no room on the right: below, else above
+      if (y + h > innerHeight - 12) y = r.top > h + 28 ? r.top - h - 16 : innerHeight - h - 12;
+    }
+    card.style.left = Math.max(12, x) + "px"; card.style.top = Math.max(12, y) + "px";
+  };
+  const go = n => {
+    if (n < 0) return;
+    if (n >= steps.length) return box.close();
+    i = n;
+    $("tourCount").textContent = `Step ${i + 1} of ${steps.length}`; $("tourTitle").textContent = steps[i].title; $("tourText").textContent = steps[i].text;
+    $("tourBack").disabled = !i; $("tourNext").textContent = i === steps.length - 1 ? "Done" : "Next";
+    $(steps[i].sel)?.scrollIntoView({ block: "nearest", inline: "center" });
+    place(); $("tourNext").focus();
+  };
+  $("tourSkip").onclick = () => box.close(); $("tourBack").onclick = () => go(i - 1); $("tourNext").onclick = () => go(i + 1);
+  box.onkeydown = e => { if (e.key === "ArrowRight" && i < steps.length - 1) go(i + 1); if (e.key === "ArrowLeft") go(i - 1); };
+  addEventListener("resize", place); addEventListener("scroll", place, true);
+  box.onclose = () => { // Esc closes a dialog by itself
+    removeEventListener("resize", place); removeEventListener("scroll", place, true); box.remove();
+    try { localStorage.setItem("tour-done-" + me.username, "1"); } catch (e) {} // storage blocked: the tour just shows again
+  };
+  box.showModal(); go(0);
+}
+function tourSeen() { try { return !!localStorage.getItem("tour-done-" + me.username); } catch (e) { return false; } }
+$("btnTour").onclick = startTour;
+
 async function start() {
   const r = await fetch("api/state");
   if (!r.ok) return location.replace("/#" + SHOP); // the front page has the sign-in box
@@ -2375,6 +2441,7 @@ async function start() {
   refreshMonths();
   const first = [...(current ? [] : ["Paste"]), ...Object.keys(NAV)].find(n => can(NAV[n]));
   if (first) show(first); else document.querySelector("main").innerHTML = "<div class='card'>Your account has no pages yet. Please ask the admin.</div>";
+  if (first && !tourSeen()) startTour();
   setInterval(() => { if (!document.hidden) fetch("api/ping").catch(() => {}); }, 60000); // "online now" for the admin
 }
 function applyRoles() { // hides what this user may not use; the server checks every request too
