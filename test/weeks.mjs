@@ -76,6 +76,19 @@ const owedW = v => ({ sal: { Ana: v }, abono: {} });
 assert.equal(calOf({ "2026-10": { days: { 5: dayR(100) }, ranges: octR, payroll: [owedW(1), owedW(2), owedW(4), owedW(8)] } })("2026-10", true).tot.sal, 7, "no daily Salary rows: the salary owed, same week rule");
 console.log("weeks: Monthly report OK");
 
+// Expense types under "Less: Expenses": same days as the total, salary never listed, zero types hidden
+const typed = new Function("state", `const sum = a => a.reduce((x, y) => x + y, 0), fmt = String, esc = String, catName = t => t;
+const xdays = () => [{ w: 0, rec: state.extra }], lentDays = () => new Set([31]), weekOf = () => 0, weekLabel = () => "W", ownRows = () => [], catsOf = r => r.cats, exOf = () => [];
+${pick(/const SRCS = .*/)}
+${pick(/function compute[\s\S]*?\n}/)}
+${pick(/const typeRows = [\s\S]*?join\(""\);/)}
+const c = compute("2026-12"); return { c, html: typeRows(c) };`);
+const exDay = (commission, bills, salary) => ({ cash: 0, gcash: 0, bank: 0, exp: commission + bills, cats: { commission, bills, rent: 0, salary } });
+const ty = typed({ months: { "2026-12": { days: { 1: exDay(100, 50, 900), 31: exDay(7000, 0, 0) } } }, extra: exDay(20, 0, 0) });
+assert.deepEqual(rows(ty.html), ["commission|120|", "bills|50|"], "borrowed days in, lent days out");
+assert.equal(ty.c.tot.exp, 170, "the types add up to the Expenses total");
+console.log("weeks: Expense types OK");
+
 // Dashboard: the daily chart always reaches the highest day
 const { axisTop } = new Function(`${pick(/function axisTop[\s\S]*?\n}/)} return { axisTop };`)();
 assert.deepEqual([0, 3, 4, 1150, 2000, 2001, 9999].map(axisTop), [4, 4, 4, 2000, 2000, 4000, 20000], "round chart top");
