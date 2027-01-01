@@ -916,6 +916,15 @@ function compute(k, cal) { // cal = Monthly report: days 1 to 31 only, and the s
 const typeRows = c => Object.keys(c.types).filter(t => t !== "salary" && c.types[t]).map(t => // what "Less: Expenses" is made of; set in from the edge so it does not read as a second deduction
   `<tr><td style="padding-left:24px">${esc(catName(t))}</td><td class="n" style="padding-right:80px">${fmt(c.types[t])}</td></tr>`).join("");
 
+function dailyLog(m, c, cal, mon) { // one column per expense type used this month; the types of a row add up to its Total expenses
+  const T = c.tot, rows = c.dayNums.map(d => ({ d, r: m.days[d], q: catsOf(m.days[d]) }));
+  const keys = [...new Set([c.types, ...rows.map(x => x.q)].flatMap(Object.keys))].filter(k => !(cal && k === "salary") && (c.types[k] || rows.some(x => x.q[k])));
+  const line = (label, r, q, sales, out, cls = "") => `<tr${cls}><td>${label}</td>${[r.cash, r.gcash, r.bank, sales, ...keys.map(k => q[k] || 0), out].map(v => `<td class="n">${fmt(v)}</td>`).join("")}</tr>`;
+  return `<h2 class="pb">Daily Log</h2><table><tr><th>Date</th>${["Cash", "GCash", "Bank", "Total sales", ...keys.map(catName), "Total expenses"].map(t => `<th class="n">${esc(t)}</th>`).join("")}</tr>` +
+    rows.map(({ d, r, q }) => line(`${mon} ${d}`, r, q, r.cash + r.gcash + r.bank, r.exp + (cal ? 0 : q.salary))).join("") +
+    line("Month", T, c.types, T.sales, T.exp + (cal ? 0 : T.sal), ' class="tot"') + `</table>`;
+}
+
 /* ---------- views ---------- */
 function movePill(snap) { // slides the menu highlight to the open page; snap = place it without sliding
   const n = document.querySelector("nav"), b = n.querySelector(".on"); if (!b) return;
@@ -1283,10 +1292,7 @@ function renderReport() {
       `<tr class="tot"><td>Total expenses</td><td class="n">${fmt(T.exp)}</td></tr></table>`;
   }
 
-  h += `<h2 class="pb">Daily Log</h2><table><tr><th>Date</th><th class="n">Cash</th><th class="n">GCash</th><th class="n">Bank</th><th class="n">Total</th><th class="n">Expenses</th></tr>`;
-  c.dayNums.forEach(d => { const r = m.days[d];
-    h += `<tr><td>${MON[p.mo]} ${d}</td><td class="n">${fmt(r.cash)}</td><td class="n">${fmt(r.gcash)}</td><td class="n">${fmt(r.bank)}</td><td class="n">${fmt(r.cash + r.gcash + r.bank)}</td><td class="n">${fmt(r.exp + (cal ? 0 : catsOf(r).salary))}</td></tr>`; });
-  h += `<tr class="tot"><td>Month</td><td class="n">${fmt(T.cash)}</td><td class="n">${fmt(T.gcash)}</td><td class="n">${fmt(T.bank)}</td><td class="n">${fmt(T.sales)}</td><td class="n">${fmt(T.exp + (cal ? 0 : T.sal))}</td></tr></table>`;
+  h += dailyLog(m, c, cal, MON[p.mo]);
   h += `<div class="note">Days not listed had no sales and no expenses. ${cal ? "Salary is not in this table; see Salary Breakdown." : "Expenses here include salary."}</div>`;
   }
   warnList(current).concat(cal ? [] : weekIssues(current).concat(othIssues(m, c))).forEach(w => { h += `<div class="note"><b>Check:</b> ${esc(w)}</div>`; });

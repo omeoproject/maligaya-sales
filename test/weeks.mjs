@@ -104,3 +104,15 @@ const { axisTop } = new Function(`${pick(/function axisTop[\s\S]*?\n}/)} return 
 assert.deepEqual([0, 3, 4, 1150, 2000, 2001, 9999].map(axisTop), [4, 4, 4, 2000, 2000, 4000, 20000], "round chart top");
 for (let v = 1; v < 50000; v += 37) assert.ok(axisTop(v) >= v, "no bar is cut off");
 console.log("dashboard: chart scale OK");
+
+// Daily Log: expenses by type; the types of every row add up to its Total expenses
+const { dailyLog } = new Function(`const fmt = String, esc = String, catName = k => k, catsOf = r => r.cats;
+${pick(/function dailyLog[\s\S]*?\n}/)}
+return { dailyLog };`)();
+const day = (exp, cats) => ({ cash: 100, gcash: 0, bank: 0, exp, cats: { commission: 0, rent: 0, others: 0, salary: 0, ...cats } });
+const dm = { days: { 1: day(90, { commission: 10, others: 80, salary: 500 }), 2: day(7, { Pets: 7 }) } };
+const dc = { dayNums: [1, 2], types: { commission: 10, rent: 0, others: 80, salary: 500, Pets: 7 }, tot: { cash: 200, gcash: 0, bank: 0, sales: 200, exp: 97, sal: 500 } };
+assert.deepEqual(rows(dailyLog(dm, dc, true, "Dec")), ["Date|Cash|GCash|Bank|Total sales|commission|others|Pets|Total expenses|",
+  "Dec 1|100|0|0|100|10|80|0|90|", "Dec 2|100|0|0|100|0|0|7|7|", "Month|200|0|0|200|10|80|7|97|"], "monthly: unused types and salary are left out");
+assert.equal(rows(dailyLog(dm, dc, false, "Dec"))[1], "Dec 1|100|0|0|100|10|80|500|0|590|", "full: salary has its own column and is in the total");
+console.log("weeks: Daily Log expense types OK");
