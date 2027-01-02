@@ -571,6 +571,7 @@ function splitExpenses(text) { // each amount goes to the category named within 
   }
   return c;
 }
+const hasEmp = t => t === "commission" || t === "salary"; // expense types that name an employee
 const spend = c => Object.keys(c).filter(k => k !== "salary").reduce((a, k) => a + (c[k] || 0), 0); // every type but salary
 function catsOf(r) { // days saved before categories existed are sorted from their note; types a day does not use are 0
   const z = Object.fromEntries(CATS.map(([k]) => [k, 0]));
@@ -894,8 +895,10 @@ function compute(k, cal) { // cal = Monthly report: days 1 to 31 only, and the s
   const addSvc = r => { svc.groom += r.groom || 0; svc.board += r.board || 0; svc.groomAmt += sum(r.groomPay || []); svc.boardAmt += sum(r.boardPay || []);
     if (r.cash + r.gcash + r.bank && r.groom === undefined && r.board === undefined) svc.noCount++; };
   const types = {}; // expenses per type, from the same days as the totals
+  const com = {}; // commission per employee, from the same days as the totals
   const addDay = (w, r) => { addSvc(r); const q = catsOf(r); Object.keys(q).forEach(t => { types[t] = (types[t] || 0) + q[t]; }); w.cash += r.cash; w.gcash += r.gcash; w.bank += r.bank; w.exp += r.exp; w.sal += q.salary; // salary = the day's Salary rows
-    exOf(r).forEach(x => { if (x.t === "salary") { const n = x.e || "No name"; w.pay[n] = (w.pay[n] || 0) + x.v; } else if (OTH[x.s]) w[OTH[x.s]] += x.v; }); };
+    exOf(r).forEach(x => { if (x.t === "salary") { const n = x.e || "No name"; w.pay[n] = (w.pay[n] || 0) + x.v; } else if (OTH[x.s]) w[OTH[x.s]] += x.v;
+      if (x.t === "commission") { const n = x.e || "No name"; com[n] = (com[n] || 0) + x.v; } }); };
   if (!cal) xdays(k).forEach(x => addDay(weeks[x.w], x.rec));
   dayNums.filter(d => !lent.has(d)).forEach(d => addDay(weeks[weekOf(k, d)], m.days[d]));
   const emp = [], own = [], ownP = [], abW = weeks.map(() => ({})), abN = {};
@@ -910,7 +913,7 @@ function compute(k, cal) { // cal = Monthly report: days 1 to 31 only, and the s
   const tot = { cash: T("cash"), gcash: T("gcash"), bank: T("bank"), exp: T("exp"), sal: cal ? salaryOf(sw).sal : T("sal"), abono: T("abono") };
   tot.sales = tot.cash + tot.gcash + tot.bank;
   tot.net = tot.sales - tot.exp - tot.sal;
-  return { dayNums, weeks, emp, own, ownP, abW, abN, tot, svc, sw, types };
+  return { dayNums, weeks, emp, own, ownP, abW, abN, tot, svc, sw, types, com };
 }
 
 const typeRows = c => Object.keys(c.types).filter(t => t !== "salary" && c.types[t]).map(t => // what "Less: Expenses" is made of; set in from the edge so it does not read as a second deduction
@@ -1052,6 +1055,13 @@ function salaryTable(m, c) { // from the daily Salary rows; a month without any 
   if (!daily) h += `<div class="note">No Salary rows in the daily expenses this month. These are the "Salary owed" amounts from Records.</div>`;
   else if (all(owed) && Math.abs(all(owed) - c.tot.sal) > 0.01) h += `<div class="note"><b>Check:</b> the Salary rows in the daily expenses (shown here) add up to ${fmt(c.tot.sal)}, but "Salary owed" in Records adds up to ${fmt(all(owed))}.</div>`;
   return h;
+}
+function commissionTable(c) { // from the daily Commission rows; the total is the Commission line of the expenses
+  const L = Object.entries(c.com); if (!L.length) return "";
+  return `<h2>Commission Breakdown</h2><table><tr><th>Employee</th><th class="n">Commission</th></tr>` +
+    L.map(([n, v]) => `<tr><td>${esc(n)}</td><td class="n">${fmt(v)}</td></tr>`).join("") +
+    `<tr class="tot"><td>Total commission</td><td class="n">${fmt(sum(L.map(x => x[1])))}</td></tr></table>` +
+    (c.com["No name"] ? `<div class="note"><b>Check:</b> "No name" is commission saved without an employee. Pick the employee on those days in Records.</div>` : "");
 }
 function othIssues(m, c) { // Others by cash + GCash + bank should add up to Others total; never fixed, only shown
   return c.weeks.map((w, i) => {
@@ -1272,6 +1282,7 @@ function renderReport() {
     h += salaryTable(s.m, s.c) + `<div class="note">Salary is counted in the month where its week ends.${late.length ? ` Not included here: ${esc(late.join(", "))} (ends in the next month).` : ""}</div>`;
   } else h += salaryTable(m, c);
   if (!wk) {
+  h += commissionTable(c);
   const EX = c.dayNums.flatMap(d => exOf(m.days[d]).map(x => ({ ...x, d })));
   const PD = EX.filter(x => x.s);
   if (PD.length) h += `<h2>Expenses paid (with source)</h2><table><tr><th>Date</th><th>Type</th><th>Account</th><th>Paid from</th><th class="n">Amount</th><th>Note</th></tr>` +
@@ -1521,8 +1532,8 @@ function exRow(x = { t: "commission", a: "Sales", s: "Cash", v: "" }, box = $("e
   const d = document.createElement("div");
   d.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:6px;margin-bottom:10px"; // wraps on a phone
   const emps = [...new Set([...(state.employees || []), ...(x.e ? [x.e] : [])])]; // keep a removed employee's old rows readable
-  d.innerHTML = `<select data-x="t" aria-label="Type" onchange="this.nextElementSibling.style.visibility = this.value === 'salary' ? 'visible' : 'hidden'">${optList(CATS.map(([k, t]) => [k, k === "others" ? "Other expenses" : t]), x.t)}</select>` +
-    `<select data-x="e" aria-label="Employee" style="visibility:${x.t === "salary" ? "visible" : "hidden"}"><option value="">Select employee</option>${optList(emps.map(n => [n, n]), x.e)}</select>` +
+  d.innerHTML = `<select data-x="t" aria-label="Type" onchange="this.nextElementSibling.style.visibility = hasEmp(this.value) ? 'visible' : 'hidden'">${optList(CATS.map(([k, t]) => [k, k === "others" ? "Other expenses" : t]), x.t)}</select>` +
+    `<select data-x="e" aria-label="Employee" style="visibility:${hasEmp(x.t) ? "visible" : "hidden"}"><option value="">Select employee</option>${optList(emps.map(n => [n, n]), x.e)}</select>` +
     `<select data-x="a" aria-label="Account">${optList([...new Set(["Sales", ...SHARES.map(q => q[0]), x.a])].map(n => [n, n]), x.a)}</select>` +
     `<select data-x="s" aria-label="Source">${optList(SRCS.map(n => [n, n]), x.s, true)}</select>` +
     `<input type="number" data-x="v" min="0" step="any" inputmode="decimal" placeholder="Amount" aria-label="Amount" value="${x.v}">` +
@@ -1533,7 +1544,7 @@ function exRow(x = { t: "commission", a: "Sales", s: "Cash", v: "" }, box = $("e
 const EX_HEAD = `<div class="muted" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:6px;max-width:900px;margin-bottom:2px"><span>Type</span><span>Employee</span><span>Account</span><span>Source</span><span>Amount</span><span>Note</span><span></span></div>`;
 $("exHead").innerHTML = EX_HEAD;
 const setExRows = (ex, box = $("exRows")) => { box.innerHTML = ""; (ex.length ? ex : [undefined]).forEach(x => exRow(x, box)); showCoh(); };
-const readExRows = (box = $("exRows")) => [...box.children].map(d => { const g = k => d.querySelector(`[data-x="${k}"]`).value; const x = { t: g("t"), a: g("a"), s: g("s"), v: parseFloat(g("v")) || 0 }, n = g("n").trim(); if (n) x.n = n; if (x.t === "salary" && g("e")) x.e = g("e"); return x; }).filter(x => x.v);
+const readExRows = (box = $("exRows")) => [...box.children].map(d => { const g = k => d.querySelector(`[data-x="${k}"]`).value; const x = { t: g("t"), a: g("a"), s: g("s"), v: parseFloat(g("v")) || 0 }, n = g("n").trim(); if (n) x.n = n; if (hasEmp(x.t) && g("e")) x.e = g("e"); return x; }).filter(x => x.v);
 function showCoh() { // the saved days before this one, plus what is typed in the form; shown only, never saved
   if (!$("fDate").value) { $("fCoh").value = ""; return; }
   const t = dayOf(), days = (state.months[t.k] || { days: {} }).days;
@@ -2428,7 +2439,7 @@ function tourSteps() {
       ["div:has(> label > #fNGroom)", "Number of pets", "How many grooms and how many boardings on that day."],
       ["div:has(> label > #gCash)", "Grooming", "The grooming money received that day, in Cash, GCash and Bank."],
       ["div:has(> label > #bCash)", "Boarding", "The boarding money received that day, in Cash, GCash and Bank."],
-      ["#exRows", "Expenses", "One row per expense. Pick the type, who paid (Account), where the money came from (Source), and the amount. For Salary, pick the employee too."],
+      ["#exRows", "Expenses", "One row per expense. Pick the type, who paid (Account), where the money came from (Source), and the amount. For Commission and Salary, pick the employee too."],
       ["#exAdd", "Add expense row", "Press this when the day has more than one expense."],
       ["#fCoh", "Cash on hand", "Filled in for you: the Grooming and Boarding cash from day 1 of the month up to that day, minus the expenses with Source Cash. Every month starts at 0."],
       ["#drop", "Files", "Add photos or PDFs of receipts for that day. This is optional.", up],

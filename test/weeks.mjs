@@ -48,6 +48,24 @@ assert.match(salaryTable(owedM, mc), /Check:.*1770.*500/, "a difference from Sal
 assert.deepEqual(rows(salaryTable(owedM, { emp: ["Ana"], weeks: [{ label: "W0", pay: {} }], tot: { sal: 0 } }))[1], "W0|500|500|", "a month with no daily Salary rows keeps Salary owed");
 console.log("weeks: Salary Breakdown OK");
 
+// Commission Breakdown: every daily Commission row goes to its employee, through the real compute()
+const comOf = new Function("state", `const sum = a => a.reduce((x, y) => x + y, 0), fmt = String, esc = String;
+const xdays = () => [{ w: 0, rec: state.extra }], lentDays = () => new Set([31]), weekOf = () => 0, weekLabel = () => "W", ownRows = () => [], salaryWeeks = () => [], salaryOf = () => ({ sal: 0 });
+const catsOf = r => ({ salary: 0, commission: sum(r.ex.filter(x => x.t === "commission").map(x => x.v)) }), exOf = r => r.ex;
+${pick(/const SRCS = .*/)}
+${pick(/function compute[\s\S]*?\n}/)}
+${pick(/function commissionTable[\s\S]*?\n}/)}
+return cal => { const c = compute("2026-12", cal); return { c, html: commissionTable(c) }; };`);
+const comDay = (...ex) => ({ cash: 0, gcash: 0, bank: 0, exp: 0, ex: ex.map(([t, e, v]) => ({ t, e, v, s: "Cash" })) });
+const com = comOf({ months: { "2026-12": { days: { 1: comDay(["commission", "Ana", 655], ["commission", "Ben", 240], ["bills", "", 9], ["salary", "Ana", 500]), 2: comDay(["commission", "Ana", 45]), 31: comDay(["commission", "Ben", 7]) } } }, extra: comDay(["commission", undefined, 30]) });
+assert.deepEqual(rows(com(true).html), ["Employee|Commission|", "Ana|700|", "Ben|247|", "Total commission|947|"], "monthly: days 1 to month end, commission rows only");
+assert.doesNotMatch(com(true).html, /Check:/);
+assert.deepEqual(rows(com().html), ["Employee|Commission|", "No name|30|", "Ana|700|", "Ben|240|", "Total commission|970|"], "full: borrowed days in, lent days out");
+assert.match(com().html, /Check:/, "commission without an employee is flagged");
+for (const x of [com(true), com()]) assert.equal(Object.values(x.c.com).reduce((a, b) => a + b, 0), x.c.types.commission, "adds up to the Commission expense line");
+assert.equal(comOf({ months: { "2026-12": { days: {} } }, extra: comDay() })().html, "", "no commission, no table");
+console.log("weeks: Commission Breakdown OK");
+
 // Grooming and boarding month totals, through the real compute()
 const svcOf = days => { const f = new Function("state", `const sum = a => a.reduce((x, y) => x + y, 0), fmt = String;
 const xdays = () => [{ w: 0, rec: state.extra }], lentDays = () => new Set([31]), weekOf = () => 0, weekLabel = () => "W", ownRows = () => [], catsOf = () => ({ salary: 0 }), exOf = () => [];
